@@ -18,6 +18,21 @@
 | WiFi | MT7916D（`kmod-mt7915e` / `mt7916-firmware` / `airoha-en7581-mt7916-npu-firmware` / `wpad-openssl`） |
 | 固件命名 | `arioha-hg5585f-cu-R<REVISION>-B26-<月>-<日>.itb` |
 
+## 本次更新（2026-12-19）：WiFi EEPROM 公版
+
+新增 [`wifi/`](wifi/) 目录：基于用户提供的 **5 份逐台 MT7916 WiFi 校准数据**生成**公版** `wifi/mt7916_eeprom.bin`（sha256 `2d390674…`），用于修补刷机后无线缺失的问题，附生成脚本、差异报告与来源校验清单。
+
+> **本次只更新仓库信息，未生成新固件**：新增文件在 `wifi/**` 与 `README.md`，不在 `build-hg5585f-cu.yml` 的 `push.paths` 监听范围内，因此这次 push **不会触发编译**。把公版编进 rootfs 需要改 `scripts/prepare.sh`（会命中 `scripts/**` 触发构建），等确认后再做。详见 [wifi/README.md](wifi/README.md)。
+
+| 项 | 值 |
+| --- | --- |
+| 来源 | 5 台同平台（AN7581/EN7581）`mtd13-factory.bin` → JFFS2 → `AX3000_RT30xxEEPROM_5.bin` 前 4096 B |
+| 台间一致性 | 4032 / 4096 字节完全一致，仅 64 字节有差异（16 个区间） |
+| 生成规则 | 取最典型样本（medoid `D069FF3F1850`）+ 13 个设备唯一字段清零 |
+| 主产物 | `wifi/mt7916_eeprom.bin`（4096 B，magic `0x7916`） |
+| 对照产物 | `wifi/mt7916_eeprom_consensus.bin`（逐字节中位数共识版） |
+| 用途 | 作为 `/lib/firmware/mediatek/mt7916_eeprom.bin` 编进固件，或直接写入已刷机机器 |
+
 ## 新增的三组插件
 
 | 插件 | 版本 / 来源 | 包 |
@@ -42,6 +57,7 @@
 - 推送到 `main`（`config/**`、`scripts/**`、`package/**`、`extra/**`、`tests/**` 或该工作流自身变更）自动触发；
 - 或在 GitHub **Actions → 构建 HG5585F-CU 定制固件 → Run workflow** 手动触发；
 - 产物：`firmware-hg5585f-cu` artifact（90 天）+ 自动创建的 Release（含 `.itb` 与 `BUILD-INFO.txt`）。
+- **不触发编译的改动**：`wifi/**`、`README.md`、其它文档类文件（不在 `push.paths` 内），可安全更新仓库信息而不产生新固件。
 
 构建环境沿用原仓库：Ubuntu 24.04 runner、`qwe-qaq/ponwrt`（OpenWrt main / 内核 6.18 / APK）、`gcc-riscv64-unknown-elf` 等依赖、dl/ccache 缓存。首次全量编译通常数小时。
 

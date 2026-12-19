@@ -1,0 +1,144 @@
+MT7916 WiFi EEPROM 公版生成报告
+============================================================
+样本数: 5  每份: 4096 字节
+共识字节: 4032  差异字节: 64
+差异区间数: 16
+最典型样本(medoid): D069FF3F1850-mt7916_eeprom.bin
+
+各样本到其余样本的差异字节总和:
+  D069FF3F1850-mt7916_eeprom.bin: 204   <== medoid
+  D069FF41CB20-mt7916_eeprom.bin: 212
+  68DECE165700-mt7916_eeprom.bin: 219
+  F0ABF35E1F50-mt7916_eeprom.bin: 226
+  D069FF4AF180-mt7916_eeprom.bin: 227
+
+设备唯一字段(公版中清零):
+  0x0030, 0x0031, 0x0035, 0x003C, 0x003D, 0x00C8, 0x00C9, 0x00CA, 0x00CB, 0x00CC, 0x00CD, 0x00CE, 0x00CF
+
+差异区间逐台取值 / 中位数:
+  0x0030-0x0031 (2 bytes)
+    68DECE165700-mt7916_eeprom.bin: 91 85
+    D069FF3F1850-mt7916_eeprom.bin: 4F 69
+    D069FF41CB20-mt7916_eeprom.bin: 2F 71
+    D069FF4AF180-mt7916_eeprom.bin: 4F 75
+    F0ABF35E1F50-mt7916_eeprom.bin: B1 85
+    中位数  : 4F 75
+  0x0035-0x0035 (1 bytes)
+    68DECE165700-mt7916_eeprom.bin: EB
+    D069FF3F1850-mt7916_eeprom.bin: A3
+    D069FF41CB20-mt7916_eeprom.bin: A3
+    D069FF4AF180-mt7916_eeprom.bin: 5F
+    F0ABF35E1F50-mt7916_eeprom.bin: ED
+    中位数  : A3
+  0x003C-0x003D (2 bytes)
+    68DECE165700-mt7916_eeprom.bin: 91 8D
+    D069FF3F1850-mt7916_eeprom.bin: 4F 71
+    D069FF41CB20-mt7916_eeprom.bin: 2E 65
+    D069FF4AF180-mt7916_eeprom.bin: 4F 69
+    F0ABF35E1F50-mt7916_eeprom.bin: B1 85
+    中位数  : 4F 71
+  0x00C8-0x00CF (8 bytes)
+    68DECE165700-mt7916_eeprom.bin: B6 C2 9E CE 4E E1 6E 61
+    D069FF3F1850-mt7916_eeprom.bin: 38 DC DB E3 05 BC 89 99
+    D069FF41CB20-mt7916_eeprom.bin: D5 68 CF CF D9 58 11 E3
+    D069FF4AF180-mt7916_eeprom.bin: 25 4E 34 C7 59 0F 26 7E
+    F0ABF35E1F50-mt7916_eeprom.bin: C8 5A D0 FC 77 DF 03 20
+    中位数  : B6 68 CF CF 59 BC 26 7E
+  0x024C-0x0251 (6 bytes)
+    68DECE165700-mt7916_eeprom.bin: A3 A4 A2 A3 A3 91
+    D069FF3F1850-mt7916_eeprom.bin: A6 A6 A7 A1 A7 91
+    D069FF41CB20-mt7916_eeprom.bin: A4 A4 A7 A5 A2 91
+    D069FF4AF180-mt7916_eeprom.bin: A5 A7 A0 A2 A1 89
+    F0ABF35E1F50-mt7916_eeprom.bin: A7 A7 A7 A4 A3 91
+    中位数  : A5 A6 A7 A3 A3 91
+  0x0253-0x0253 (1 bytes)
+    68DECE165700-mt7916_eeprom.bin: 91
+    D069FF3F1850-mt7916_eeprom.bin: 91
+    D069FF41CB20-mt7916_eeprom.bin: 91
+    D069FF4AF180-mt7916_eeprom.bin: 89
+    F0ABF35E1F50-mt7916_eeprom.bin: 91
+    中位数  : 91
+  0x0257-0x0257 (1 bytes)
+    68DECE165700-mt7916_eeprom.bin: 91
+    D069FF3F1850-mt7916_eeprom.bin: 91
+    D069FF41CB20-mt7916_eeprom.bin: 91
+    D069FF4AF180-mt7916_eeprom.bin: 91
+    F0ABF35E1F50-mt7916_eeprom.bin: 89
+    中位数  : 91
+  0x0465-0x0465 (1 bytes)
+    68DECE165700-mt7916_eeprom.bin: 24
+    D069FF3F1850-mt7916_eeprom.bin: 44
+    D069FF41CB20-mt7916_eeprom.bin: 44
+    D069FF4AF180-mt7916_eeprom.bin: 44
+    F0ABF35E1F50-mt7916_eeprom.bin: 44
+    中位数  : 44
+  0x0495-0x049A (6 bytes)
+    68DECE165700-mt7916_eeprom.bin: C0 C0 C0 C0 C0 C0
+    D069FF3F1850-mt7916_eeprom.bin: C0 C0 C0 83 83 82
+    D069FF41CB20-mt7916_eeprom.bin: C1 C2 C0 C1 C2 C1
+    D069FF4AF180-mt7916_eeprom.bin: 82 82 82 84 83 83
+    F0ABF35E1F50-mt7916_eeprom.bin: 81 82 82 82 84 82
+    中位数  : C0 C0 C0 84 84 83
+  0x04A1-0x04BE (30 bytes)
+    68DECE165700-mt7916_eeprom.bin: C0 C0 C0 C0 C0 C0 C0 C0 C0 C0 83 83 82 82 C0 C0 C0 C0 82 82 83 83 82 82 82 82 89 89 87 87
+    D069FF3F1850-mt7916_eeprom.bin: C0 C0 81 81 C0 C0 C0 C0 C0 C0 C5 C5 C4 C4 C7 C7 C6 C6 C5 C5 82 82 83 83 C0 C0 C0 C0 82 82
+    D069FF41CB20-mt7916_eeprom.bin: 81 82 81 C0 C1 C1 C1 C0 81 81 C1 81 81 C0 C0 C0 C0 C1 C2 C2 81 82 82 C0 C1 C0 81 81 81 81
+    D069FF4AF180-mt7916_eeprom.bin: 81 81 82 82 84 84 C0 C0 C2 C2 82 82 83 83 82 82 81 81 C2 C2 C1 C1 81 81 C2 C2 C1 C1 C0 C0
+    F0ABF35E1F50-mt7916_eeprom.bin: C4 C4 C3 C3 C4 C4 C2 C2 C3 C3 C0 C0 C0 C0 C2 C2 C3 C3 C4 C4 82 82 83 83 C0 C0 81 81 C0 C0
+    中位数  : C0 C0 82 C0 C0 C0 C0 C0 C0 C0 C0 83 83 C0 C0 C0 C0 C1 C2 C2 82 82 82 83 C0 C0 89 89 87 87
+  0x0991-0x0991 (1 bytes)
+    68DECE165700-mt7916_eeprom.bin: B9
+    D069FF3F1850-mt7916_eeprom.bin: B7
+    D069FF41CB20-mt7916_eeprom.bin: B7
+    D069FF4AF180-mt7916_eeprom.bin: BA
+    F0ABF35E1F50-mt7916_eeprom.bin: BB
+    中位数  : B9
+  0x0995-0x0995 (1 bytes)
+    68DECE165700-mt7916_eeprom.bin: B9
+    D069FF3F1850-mt7916_eeprom.bin: B7
+    D069FF41CB20-mt7916_eeprom.bin: B7
+    D069FF4AF180-mt7916_eeprom.bin: BA
+    F0ABF35E1F50-mt7916_eeprom.bin: BB
+    中位数  : B9
+  0x0999-0x0999 (1 bytes)
+    68DECE165700-mt7916_eeprom.bin: 84
+    D069FF3F1850-mt7916_eeprom.bin: 84
+    D069FF41CB20-mt7916_eeprom.bin: 85
+    D069FF4AF180-mt7916_eeprom.bin: 84
+    F0ABF35E1F50-mt7916_eeprom.bin: C1
+    中位数  : 84
+  0x09A6-0x09A6 (1 bytes)
+    68DECE165700-mt7916_eeprom.bin: C4
+    D069FF3F1850-mt7916_eeprom.bin: C4
+    D069FF41CB20-mt7916_eeprom.bin: C4
+    D069FF4AF180-mt7916_eeprom.bin: C4
+    F0ABF35E1F50-mt7916_eeprom.bin: E4
+    中位数  : C4
+  0x09A8-0x09A8 (1 bytes)
+    68DECE165700-mt7916_eeprom.bin: BC
+    D069FF3F1850-mt7916_eeprom.bin: B7
+    D069FF41CB20-mt7916_eeprom.bin: C1
+    D069FF4AF180-mt7916_eeprom.bin: B6
+    F0ABF35E1F50-mt7916_eeprom.bin: B8
+    中位数  : B8
+  0x09AA-0x09AA (1 bytes)
+    68DECE165700-mt7916_eeprom.bin: 88
+    D069FF3F1850-mt7916_eeprom.bin: 86
+    D069FF41CB20-mt7916_eeprom.bin: 86
+    D069FF4AF180-mt7916_eeprom.bin: 86
+    F0ABF35E1F50-mt7916_eeprom.bin: 85
+    中位数  : 86
+
+产物:
+  mt7916_eeprom.bin (公版A/主产物)
+    size   = 4096
+    sha256 = 2d390674714ff3aaa9b5ff7c3c0b22a20b08f9416be0207ad177a6e93304dabe
+    magic  = 1679 (LE16 0x7916)
+  mt7916_eeprom_consensus.bin (公版B/对照)
+    size   = 4096
+    sha256 = 27decaa8313bca525f434412428c5f119076656f7f6b51f1c5badffd3cdaa375
+    magic  = 1679 (LE16 0x7916)
+
+与已验证通用模板 MT7916_iPAiLNA_EEPROM.bin (119914b9...) 的关系:
+  该模板为社区通用校准，与本批 5 份真实校准约差 238 字节；
+  本公版取自本批 HG5585F-CU 同平台真实校准，仅 64 字节存在台间差异。

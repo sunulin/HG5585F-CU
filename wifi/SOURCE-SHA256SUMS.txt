@@ -1,0 +1,25 @@
+逐台 MT7916 WiFi EEPROM 源文件校验清单
+========================================
+来源: 5 台 HG5585F 同平台（AN7581/EN7581）机器的 mtd13-factory.bin
+      -> JFFS2 文件系统 -> /wlan/AX3000_RT30xxEEPROM_5.bin 前 4096 字节
+格式: 4096 B, 头部 LE16 = 0x7916 (MT7916)
+命名: <设备标识>-mt7916_eeprom.bin
+提取与交叉验证: 已用社区工具包 jffs2_extract.py 独立实现逐字节比对，5/5 一致。
+
+SHA256                                                             SIZE  FILE
+dddb6c0ce72d04857422eab48621130b4399ae46a69ce47141343e398817efc1  4096  68DECE165700-mt7916_eeprom.bin
+24f6555bc1765ea80398f5146dd10d30b9d3d564214c87216639dafb92463e42  4096  D069FF3F1850-mt7916_eeprom.bin
+48087e166d534dd547f8940ad417454a499daeae4184968a2ad1e31b2f8b6c79  4096  D069FF41CB20-mt7916_eeprom.bin
+b6602ec9091414fd1a868ba3b3c0af9d3cd5c058683372419ea5e688347d43f0  4096  D069FF4AF180-mt7916_eeprom.bin
+edd8db148a517a7f837655d88d1c67f27ad81f68afe5fd02c6d6888af08f1a37  4096  F0ABF35E1F50-mt7916_eeprom.bin
+
+同时提取的 PON table（2048 B, magic fiberhomebdbob，逐台唯一，本次未纳入公版）:
+2a6bd12c5d13f3d929b64d93891b9749ebb225b15e1571975c6392ed50126d51  2048  68DECE165700-table.bin
+5157e5c0b26ea1b70f7cfe9346f130b4a2e9c19bd6bc8c021574c3ad96b8de58  2048  D069FF3F1850-table.bin
+16e391b8e450a6fbe9190dd008a5f48ca6b5fd6e086cd8f964952f67e63ab3cc  2048  D069FF41CB20-table.bin
+1975040a4e3ba76aba0754e13c6062423ddf3911d8b0f53cbbf25f8ca59b6005  2048  D069FF4AF180-table.bin
+a53056cf20a3e7997504c7795982f92ea63bf6959c795ded1a9143a33615ab78  2048  F0ABF35E1F50-table.bin
+
+说明: 5 份源为逐台出厂射频校准数据，属设备特定数据，本仓库只收录公版产物、
+      生成脚本与本校验清单，不收录 5 份原始二进制。可用 gen_public_eeprom.py
+      指定 --source-dir 从本机原始目录复现，脚本会逐份校验上述 SHA256。
