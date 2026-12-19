@@ -48,17 +48,21 @@ python3 wifi/gen_public_eeprom.py --source-dir <含 5 份 *-mt7916_eeprom.bin �
 - 公版 B 与 5 台差 34～50 字节；
 - 两份产物**没有任何超出已知 64 个差异位的改动**，magic 头 `0x7916`、4096 字节均正确。
 
-## 接入固件（下一步，本次未执行）
+## 接入固件（已接入，2026-12-19 22:37）
 
-本仓库 `scripts/prepare.sh` 已有 `OVL="$SRC/files"` 的 OpenWrt `files/` overlay 机制，无线修补的落地方式是：
+本仓库 `scripts/prepare.sh` 的 `OVL="$SRC/files"` 是 OpenWrt `files/` overlay 机制，3.0.3c 段把公版落地：
 
 ```
-# prepare.sh 中新增（示例，待批准后再改）
+# 先校验来源：4096 B / 头部 LE16 = 0x7916 / sha256 = 2d390674…dabe
 mkdir -p "$OVL/lib/firmware/mediatek"
-cp "$REPO/wifi/mt7916_eeprom.bin" "$OVL/lib/firmware/mediatek/mt7916_eeprom.bin"
+install -m 0644 "$REPO/wifi/mt7916_eeprom.bin" \
+        "$OVL/lib/firmware/mediatek/mt7916_eeprom.bin"
+# 再校验 overlay 内落地文件的 SHA256，不符即中断构建
 ```
 
-改 `scripts/prepare.sh` 会命中 `build-hg5585f-cu.yml` 的 `push.paths`（`scripts/**`）从而**触发新固件编译**。按本次要求「先不生成新的固件，只更新 GitHub 信息」，因此这一步**尚未执行**；本目录仅提供公版产物与依据，等确认后再改 prepare 并触发构建。
+固件首启时 `/lib/firmware/mediatek/mt7916_eeprom.bin` 已存在，`kmod-mt7915e` 加载不再报 `Direct firmware load for mediatek/mt7916_eeprom.bin failed (-2)`。编译日志会出现 `WiFi EEPROM 公版已注入 … (4096 B, sha256 2d390674714f…)` 一行可供核对。
+
+改 `scripts/prepare.sh` 命中 `build-hg5585f-cu.yml` 的 `push.paths`（`scripts/**`），**推送即触发新固件编译**；本次与双 WAN 一起提交并重新触发全量编译（先前那次不带公版的编译已取消）。
 
 对**已在运行的机器**，也可以不改固件，直接把 `mt7916_eeprom.bin` 传到 `/tmp` 后按刷机包里 `install_wifi_fix.sh` 的方式写入 `/lib/firmware/mediatek/mt7916_eeprom.bin` 并重启（脚本会校验 SHA256 并备份原文件）。
 

@@ -1,6 +1,6 @@
-# HG5585F-CU 定制固件（PassWall / VNT 1.2.16 / EasyTier / ZeroTier）
+# HG5585F-CU 定制固件（PassWall / VNT 1.2.16 / EasyTier / ZeroTier / ttyd）
 
-基于 [`zxl8888888888/an7581-an7583`](https://github.com/zxl8888888888/an7581-an7583) 的 R16c 基线，为 **HG5585F-CU**（Airoha AN7581 + MT7916D WiFi）单独出一个固件，在正式版基础上恢复 **PassWall**、新增 **VNT 1.2.16**、**EasyTier** 与 **ZeroTier**。
+基于 [`zxl8888888888/an7581-an7583`](https://github.com/zxl8888888888/an7581-an7583) 的 R16c 基线，为 **HG5585F-CU**（Airoha AN7581 + MT7916D WiFi）单独出一个固件，在正式版基础上恢复 **PassWall**、新增 **VNT 1.2.16**、**EasyTier**、**ZeroTier** 与 **ttyd 网页终端**。
 
 原仓库完整说明见 [README-UPSTREAM.md](README-UPSTREAM.md)。
 
@@ -18,6 +18,17 @@
 | WiFi | MT7916D（`kmod-mt7915e` / `mt7916-firmware` / `airoha-en7581-mt7916-npu-firmware` / `wpad-openssl`） |
 | 固件命名 | `arioha-hg5585f-cu-R<REVISION>-B26-<月>-<日>.itb` |
 | 网口布局 | `lan1-3` = LAN，`lan4` = 第二 WAN（`wan2`），`pon0` = 第一 WAN（`wan`） |
+| WiFi EEPROM | 公版 `wifi/mt7916_eeprom.bin` 已编入 `/lib/firmware/mediatek/` |
+
+## 本次更新（2026-12-19 22:37）：双 WAN + WiFi 公版 + ttyd 一起进固件，重新编译
+
+把 `wifi/mt7916_eeprom.bin`（公版 A，sha256 `2d390674…`）通过 OpenWrt `files/` overlay 编入 `/lib/firmware/mediatek/mt7916_eeprom.bin`，实现在 `scripts/prepare.sh` 的 3.0.3c：来源校验（4096 B / magic `0x7916` / SHA256）→ `install -m 0644` → overlay 内二次 SHA256 校验，任一步失败即中断构建。详见 [wifi/README.md](wifi/README.md)。
+
+同批还加入 **ttyd 网页终端**：`extra/seed-cu.config` 末尾补 `ttyd` / `luci-app-ttyd` / `luci-i18n-ttyd-zh-cn` 三行，并在工作流 `EXTRA_REQUIRED_PKGS` 加 `ttyd luci-app-ttyd` 参与关键包校验。包由现有 `immortalwrt/packages` + `immortalwrt/luci` feed 提供，无需注入新 feed。
+
+本次编译范围：**PassWall / VNT 1.2.16 / EasyTier / ZeroTier / ttyd + 双 WAN（lan4=wan2）+ WiFi EEPROM 公版** 全部进固件。做法：先取消上一轮不带公版的 run `50499307654`，再推送代码，由 `scripts/**` / `extra/**` / 工作流自身命中 `push.paths` 自动触发全量编译。
+
+核对点（编译日志/产物）：`CU 双 WAN：LAN=lan1 lan2 lan3 / wan=pon0 / wan2=lan4(dhcp,metric 20)`、`WiFi EEPROM 公版已注入 … (4096 B, sha256 2d390674714f…)`、关键包校验含 ttyd、`BUILD-INFO.txt` 与 Release 里的 `.itb`。
 
 ## 本次更新（2026-12-19 22:15）：LAN4 改为第二 WAN（双 WAN，仅代码，未生成新固件）
 
@@ -47,7 +58,7 @@
 
 新增 [`wifi/`](wifi/) 目录：基于用户提供的 **5 份逐台 MT7916 WiFi 校准数据**生成**公版** `wifi/mt7916_eeprom.bin`（sha256 `2d390674…`），用于修补刷机后无线缺失的问题，附生成脚本、差异报告与来源校验清单。
 
-> **本次只更新仓库信息，未生成新固件**：新增文件在 `wifi/**` 与 `README.md`，不在 `build-hg5585f-cu.yml` 的 `push.paths` 监听范围内，因此这次 push **不会触发编译**。把公版编进 rootfs 需要改 `scripts/prepare.sh`（会命中 `scripts/**` 触发构建），等确认后再做。详见 [wifi/README.md](wifi/README.md)。
+> **本次只更新仓库信息，未生成新固件**：新增文件在 `wifi/**` 与 `README.md`，不在 `build-hg5585f-cu.yml` 的 `push.paths` 监听范围内，因此这次 push **不会触发编译**。把公版编进 rootfs 需要改 `scripts/prepare.sh`（会命中 `scripts/**` 触发构建），该步骤后续已于 22:37 完成并随全量编译接入，详见 [wifi/README.md](wifi/README.md)。
 
 | 项 | 值 |
 | --- | --- |
@@ -58,7 +69,7 @@
 | 对照产物 | `wifi/mt7916_eeprom_consensus.bin`（逐字节中位数共识版） |
 | 用途 | 作为 `/lib/firmware/mediatek/mt7916_eeprom.bin` 编进固件，或直接写入已刷机机器 |
 
-## 新增的四组插件
+## 新增的五组插件
 
 | 插件 | 版本 / 来源 | 包 |
 | --- | --- | --- |
@@ -66,6 +77,7 @@
 | VNT | `lmq8267/luci-app-vnt` **tag 1.2.16**（`vnt` 客户端 1.2.16） | `luci-app-vnt`、`vnt`、`kmod-tun` |
 | EasyTier | `EasyTier/luci-app-easytier`（`version.mk` = 2.7.0） | `luci-app-easytier`、`easytier`、`kmod-tun` |
 | ZeroTier | `immortalwrt/packages` + `immortalwrt/luci` feed（官方包，1.14.x） | `zerotier`、`luci-app-zerotier`、`luci-i18n-zerotier-zh-cn` |
+| ttyd 网页终端 | `immortalwrt/packages`（`utils/ttyd`）+ `immortalwrt/luci`（`applications/luci-app-ttyd`），`LUCI_DEPENDS` 带 `+ttyd` | `ttyd`、`luci-app-ttyd`、`luci-i18n-ttyd-zh-cn` |
 
 > VNT 服务端 `vnts` 是独立的 1.2.12 版本，本定制版**不编入**；客户端严格锁定 1.2.16。
 
@@ -78,6 +90,8 @@
 5. **断言适配**：原 `prepare.sh` 有「PassWall / Xray / sing-box 不得入选」的反向断言，CU 模式下豁免 passwall 相关项，`accesscontrol` / `wechatpush` / `serverchan` 仍禁止。工作流通过 `EXTRA_REQUIRED_PKGS` 把新包加入末尾的「关键包校验」，defconfig 静默丢弃会直接失败。
 6. **正式版工作流**：`build.yml` 改为仅 `workflow_dispatch`，避免一次 push 触发 5 机型全量编译；其余个人版/光猫版/诊断/手动发布工作流保持原样（也仅手动触发）。
 7. **双 WAN 网口角色**（`scripts/prepare.sh` 3.0.3b）：仅在 CU 的 `02_network` case 块内把 `lan4` 移出 LAN 桥并注入 `wan2`（dhcp / metric 20），静态 firewall 补 `wan2` / `wan26`；出厂即终态，不依赖 uci-defaults，也不动其它机型。
+8. **WiFi EEPROM 公版注入**（`scripts/prepare.sh` 3.0.3c）：`wifi/mt7916_eeprom.bin` 经 4096 B / magic `0x7916` / SHA256 校验后 `install -m 0644` 到 overlay 的 `/lib/firmware/mediatek/`，落地后二次校验，修复刷机后无线缺失。
+9. **ttyd 网页终端**：只加 seed 三行与 `EXTRA_REQUIRED_PKGS` 两项，走现有 `immortalwrt/packages` + `immortalwrt/luci` feed；`luci-app-ttyd` 的 `LUCI_DEPENDS` 自动带 `ttyd`，中文界面由 `CONFIG_LUCI_LANG_zh_Hans=y` 带出。
 
 ## 如何构建
 
@@ -92,7 +106,7 @@
 
 正式版基线功能全部保留：M-OS R16c 版本标识、MYOS-NEW 主题（Argon 回退）、OAF 家长控制、QModem、OpenClash + Mihomo 内核、SmartDNS / UPnP / SQM / udpxy、EIP93 硬件加密、BBR+fq、RPS/RFS/XPS、4 档 CPU 温控守护、`patch-supported-devices.py` 的 sysupgrade 元数据修复等。
 
-差异仅：新增上述四组插件与 `kmod-tun`；PassWall 反向断言豁免；LAN4 改为第二 WAN（双 WAN，见上）；正式版 5 机型工作流不再自动触发。固件体积会明显增大（xray-core / sing-box / easytier-core 等均为数 MB 级），刷机前请确认闪存余量并自备 TTL 恢复手段。
+差异仅：新增上述五组插件与 `kmod-tun`；PassWall 反向断言豁免；LAN4 改为第二 WAN（双 WAN，见上）；编入 WiFi EEPROM 公版；正式版 5 机型工作流不再自动触发。固件体积会明显增大（xray-core / sing-box / easytier-core 等均为数 MB 级），刷机前请确认闪存余量并自备 TTL 恢复手段。
 
 ### 体积控制（可选）
 

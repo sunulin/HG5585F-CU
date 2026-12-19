@@ -489,6 +489,39 @@ PY
 grep -q "'wan2'" "$FWOUT" && grep -q "'wan26'" "$FWOUT" || {
   echo "::error::firewall wan2/wan26 校验失败"; exit 1; }
 
+# 3.0.3c CU 定制：把 WiFi EEPROM 公版编进 rootfs（无线修补）
+#   刷机后 iw phy 无输出 / LuCI 无「无线」页的根因是缺
+#   /lib/firmware/mediatek/mt7916_eeprom.bin。wifi/mt7916_eeprom.bin 由 5 份
+#   同平台逐台校准数据生成（最典型样本 + 13 字节设备唯一字段清零），详见
+#   wifi/README.md。通过 OpenWrt files/ overlay 覆盖进 rootfs，首启即存在；
+#   带来源 / 大小 / magic / SHA256 与落地后二次校验，防止错误产物编进固件。
+EEPROM_SRC="$REPO/wifi/mt7916_eeprom.bin"
+EEPROM_DST="$OVL/lib/firmware/mediatek/mt7916_eeprom.bin"
+EEPROM_SHA="2d390674714ff3aaa9b5ff7c3c0b22a20b08f9416be0207ad177a6e93304dabe"
+[ -f "$EEPROM_SRC" ] || { echo "::error::WiFi EEPROM 公版缺失: $EEPROM_SRC"; exit 1; }
+python3 - "$EEPROM_SRC" "$EEPROM_SHA" <<'PY'
+import hashlib, struct, sys
+p, want = sys.argv[1], sys.argv[2]
+d = open(p, "rb").read()
+if len(d) != 4096:
+    sys.exit("::error::WiFi EEPROM 公版大小不是 4096 B")
+if struct.unpack_from("<H", d)[0] != 0x7916:
+    sys.exit("::error::WiFi EEPROM 公版 magic 不是 0x7916")
+got = hashlib.sha256(d).hexdigest()
+if got != want:
+    sys.exit("::error::WiFi EEPROM 公版 SHA256 不匹配: " + got)
+PY
+[ $? -eq 0 ] || { echo "::error::WiFi EEPROM 公版校验失败"; exit 1; }
+mkdir -p "$(dirname "$EEPROM_DST")"
+install -m 0644 "$EEPROM_SRC" "$EEPROM_DST"
+python3 - "$EEPROM_DST" "$EEPROM_SHA" <<'PY'
+import hashlib, sys
+if hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest() != sys.argv[2]:
+    sys.exit("::error::overlay 内 WiFi EEPROM 公版 SHA256 校验失败")
+PY
+[ $? -eq 0 ] || { echo "::error::WiFi EEPROM 公版 overlay 注入校验失败"; exit 1; }
+echo "WiFi EEPROM 公版已注入 $EEPROM_DST (4096 B, sha256 ${EEPROM_SHA:0:12}…)"
+
 # 3.0.4 dhcp：无需注入——上游 dnsmasq 默认 dhcp.conf 已自带 cachesize 8000
 #   （比原 98-dns-cache 配方 2000 更大），保持上游值，不再 files 覆盖。
 
