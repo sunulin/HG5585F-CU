@@ -159,6 +159,14 @@ if [ "$CU_CUSTOM" = "1" ]; then
   sed -i '1i src-git passwall_packages https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git;main\nsrc-git passwall_luci https://github.com/Openwrt-Passwall/openwrt-passwall.git;main' feeds.conf
   grep -q '^src-git passwall_packages ' feeds.conf && grep -q '^src-git passwall_luci ' feeds.conf || {
     echo "::error::PassWall feeds 写入失败"; exit 1; }
+  # Vantage 主题 + 实时仪表盘（anothaDev/luci-theme-vantage 本身就是 OpenWrt feed）
+  # 官方支持 "src-git vantage <url>;<tag>" 固定发行版；这里 pin v1.4.0，
+  # 与现场已装版本一致，避免每次编译拉到不同版本。无同名包冲突，追加末尾即可。
+  cat >> feeds.conf <<'VF'
+src-git vantage https://github.com/anothaDev/luci-theme-vantage.git;v1.4.0
+VF
+  grep -q '^src-git vantage .*;v1\.4\.0$' feeds.conf || {
+    echo "::error::Vantage feed 写入失败"; exit 1; }
 fi
 cat feeds.conf
 ./scripts/feeds update -a
@@ -374,6 +382,33 @@ sed -i "s|option lang 'auto'|option lang 'zh_cn'|; s|option mediaurlbase .*|opti
 grep -q "option lang 'zh_cn'" "$OVL/etc/config/luci" && \
 grep -q "mediaurlbase '/luci-static/myos-new'" "$OVL/etc/config/luci" || {
   echo "::error::luci 静态配置生成失败"; exit 1; }
+
+# 3.0.1b CU 定制：出厂默认主题设为 Vantage（静态配置化，首启即终态）
+#   Vantage 官方 30_luci-theme-vantage 只在 luci.themes.Vantage 为空时才选中
+#   自己，且 uci-defaults 按字母序执行，排序靠后的脚本可能抢占主题（官方
+#   INSTALL.md 明确警告）。这里沿用本库 3.0 的静态配置文件化路线：直接把
+#   /etc/config/luci 写成终态（mediaurlbase + themes.Vantage 注册），既消除
+#   uci-defaults 竞态，也让官方脚本因 new=0 而不再改动。
+if [ "$CU_CUSTOM" = "1" ]; then
+python3 - "$OVL/etc/config/luci" <<'PY'
+import re, sys
+p = sys.argv[1]
+t = open(p).read()
+t, n = re.subn(r"(\toption mediaurlbase ).*", r"\1'/luci-static/vantage'", t, count=1)
+if n != 1:
+    sys.exit("::error::luci 静态配置 mediaurlbase 替换失败")
+if "option Vantage '/luci-static/vantage'" not in t:
+    m = re.search(r"config internal 'themes'\n", t)
+    if not m:
+        sys.exit("::error::luci 静态配置缺少 themes 段")
+    t = t[:m.end()] + "\toption Vantage '/luci-static/vantage'\n" + t[m.end():]
+open(p, "w").write(t)
+PY
+[ $? -eq 0 ] || { echo "::error::Vantage 出厂主题静态配置 patch 失败"; exit 1; }
+grep -q "option mediaurlbase '/luci-static/vantage'" "$OVL/etc/config/luci" && \
+grep -q "option Vantage '/luci-static/vantage'" "$OVL/etc/config/luci" || {
+  echo "::error::Vantage 出厂主题静态配置校验失败"; exit 1; }
+fi
 
 # 3.0.2 system：Asia/Shanghai + 国内 NTP + hostname 固化机型名（替代 99-timezone）
 #   源树没有静态 system config——它和 network 一样由 config_generate 在

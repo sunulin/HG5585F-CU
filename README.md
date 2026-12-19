@@ -1,6 +1,6 @@
-# HG5585F-CU 定制固件（PassWall / VNT 1.2.16 / EasyTier / ZeroTier / ttyd）
+# HG5585F-CU 定制固件（PassWall / VNT 1.2.16 / EasyTier / ZeroTier / ttyd / Vantage）
 
-基于 [`zxl8888888888/an7581-an7583`](https://github.com/zxl8888888888/an7581-an7583) 的 R16c 基线，为 **HG5585F-CU**（Airoha AN7581 + MT7916D WiFi）单独出一个固件，在正式版基础上恢复 **PassWall**、新增 **VNT 1.2.16**、**EasyTier**、**ZeroTier** 与 **ttyd 网页终端**。
+基于 [`zxl8888888888/an7581-an7583`](https://github.com/zxl8888888888/an7581-an7583) 的 R16c 基线，为 **HG5585F-CU**（Airoha AN7581 + MT7916D WiFi）单独出一个固件，在正式版基础上恢复 **PassWall**、新增 **VNT 1.2.16**、**EasyTier**、**ZeroTier**、**ttyd 网页终端** 与 **Vantage 主题 / 实时仪表盘**。
 
 原仓库完整说明见 [README-UPSTREAM.md](README-UPSTREAM.md)。
 
@@ -19,6 +19,22 @@
 | 固件命名 | `arioha-hg5585f-cu-R<REVISION>-B26-<月>-<日>.itb` |
 | 网口布局 | `lan1-3` = LAN，`lan4` = 第二 WAN（`wan2`），`pon0` = 第一 WAN（`wan`） |
 | WiFi EEPROM | 公版 `wifi/mt7916_eeprom.bin` 已编入 `/lib/firmware/mediatek/` |
+| 出厂主题 | **Vantage**（`luci-theme-vantage` 1.4.0，深色/浅色/自动；MYOS-NEW、Argon 保留可切） |
+
+## 本次更新（2026-12-20 06:15）：Vantage 主题 + 仪表盘编进固件，重新编译
+
+把 **Vantage 1.4.0**（`anothaDev/luci-theme-vantage`）作为 OpenWrt feed 编进固件，与现场 30 段路由器上已装的版本一致。
+
+| 项 | 实现 |
+| --- | --- |
+| feed | `scripts/prepare.sh` 的 `CU_CUSTOM` 分支追加 `src-git vantage https://github.com/anothaDev/luci-theme-vantage.git;v1.4.0`（官方支持 `;<tag>` 固定发行版），带写入校验；无同名包冲突，追加末尾 |
+| seed | `extra/seed-cu.config` 补 4 行：`luci-theme-vantage`、`luci-app-vantage`、`luci-i18n-vantage-theme-zh-cn`、`luci-i18n-vantage-zh-cn` |
+| 校验 | 工作流 `EXTRA_REQUIRED_PKGS` 加入上述 4 包，参与 defconfig 后的「关键包校验」，被静默丢弃即构建失败 |
+| 出厂主题 | `scripts/prepare.sh` **3.0.1b**：静态 `/etc/config/luci` 直接写成终态 —— `mediaurlbase '/luci-static/vantage'` + `themes` 段注册 `option Vantage`；官方 `30_luci-theme-vantage` 因条目已存在（`new=0`）不会抢占，规避官方 INSTALL.md 警告的 uci-defaults 字母序抢占问题 |
+
+依赖 `luci-base` / `rpcd` / `rpcd-mod-iwinfo` / `rpcd-mod-ucode` / `ucode-mod-{uci,ubus,fs,rtnl,nl80211}` 均在现机已装、由现有 feeds 提供，无需额外注入。两个包均 **noarch**。中文包命名注意：主题 Makefile 设 `LUCI_BASENAME:=vantage-theme` → `luci-i18n-vantage-theme-zh-cn`，仪表盘为默认名 `luci-i18n-vantage-zh-cn`。
+
+本次由 `scripts/**` / `extra/**` / 工作流自身命中 `push.paths` **自动触发全量编译**（不带 `[skip ci]`）。核对点：编译日志关键包校验含 4 个 vantage 包、`BUILD-INFO.txt`、Release 的 `.itb`；刷机后登录页即 Vantage 深色主题，落地页为实时仪表盘。
 
 ## 本次更新（2026-12-19 22:37）：双 WAN + WiFi 公版 + ttyd 一起进固件，重新编译
 
@@ -69,7 +85,7 @@
 | 对照产物 | `wifi/mt7916_eeprom_consensus.bin`（逐字节中位数共识版） |
 | 用途 | 作为 `/lib/firmware/mediatek/mt7916_eeprom.bin` 编进固件，或直接写入已刷机机器 |
 
-## 新增的五组插件
+## 新增的六组插件
 
 | 插件 | 版本 / 来源 | 包 |
 | --- | --- | --- |
@@ -78,6 +94,7 @@
 | EasyTier | `EasyTier/luci-app-easytier`（`version.mk` = 2.7.0） | `luci-app-easytier`、`easytier`、`kmod-tun` |
 | ZeroTier | `immortalwrt/packages` + `immortalwrt/luci` feed（官方包，1.14.x） | `zerotier`、`luci-app-zerotier`、`luci-i18n-zerotier-zh-cn` |
 | ttyd 网页终端 | `immortalwrt/packages`（`utils/ttyd`）+ `immortalwrt/luci`（`applications/luci-app-ttyd`），`LUCI_DEPENDS` 带 `+ttyd` | `ttyd`、`luci-app-ttyd`、`luci-i18n-ttyd-zh-cn` |
+| Vantage 主题 / 仪表盘 | `anothaDev/luci-theme-vantage.git;v1.4.0`（**tag v1.4.0**，官方 OpenWrt feed，noarch） | `luci-theme-vantage`、`luci-app-vantage`、`luci-i18n-vantage-theme-zh-cn`、`luci-i18n-vantage-zh-cn` |
 
 > VNT 服务端 `vnts` 是独立的 1.2.12 版本，本定制版**不编入**；客户端严格锁定 1.2.16。
 
@@ -92,6 +109,7 @@
 7. **双 WAN 网口角色**（`scripts/prepare.sh` 3.0.3b）：仅在 CU 的 `02_network` case 块内把 `lan4` 移出 LAN 桥并注入 `wan2`（dhcp / metric 20），静态 firewall 补 `wan2` / `wan26`；出厂即终态，不依赖 uci-defaults，也不动其它机型。
 8. **WiFi EEPROM 公版注入**（`scripts/prepare.sh` 3.0.3c）：`wifi/mt7916_eeprom.bin` 经 4096 B / magic `0x7916` / SHA256 校验后 `install -m 0644` 到 overlay 的 `/lib/firmware/mediatek/`，落地后二次校验，修复刷机后无线缺失。
 9. **ttyd 网页终端**：只加 seed 三行与 `EXTRA_REQUIRED_PKGS` 两项，走现有 `immortalwrt/packages` + `immortalwrt/luci` feed；`luci-app-ttyd` 的 `LUCI_DEPENDS` 自动带 `ttyd`，中文界面由 `CONFIG_LUCI_LANG_zh_Hans=y` 带出。
+10. **Vantage feed 与出厂主题**（`scripts/prepare.sh` feed 段 + 3.0.1b）：`CU_CUSTOM` 分支追加 pin `v1.4.0` 的 `src-git vantage`；静态 `/etc/config/luci` 直接写终态（`mediaurlbase` + `themes.Vantage`），不走 uci-defaults，规避官方警告的字母序抢占；seed 4 行与 `EXTRA_REQUIRED_PKGS` 同步。
 
 ## 如何构建
 
@@ -104,9 +122,9 @@
 
 ## 与正式版的差异
 
-正式版基线功能全部保留：M-OS R16c 版本标识、MYOS-NEW 主题（Argon 回退）、OAF 家长控制、QModem、OpenClash + Mihomo 内核、SmartDNS / UPnP / SQM / udpxy、EIP93 硬件加密、BBR+fq、RPS/RFS/XPS、4 档 CPU 温控守护、`patch-supported-devices.py` 的 sysupgrade 元数据修复等。
+正式版基线功能全部保留：M-OS R16c 版本标识、MYOS-NEW 与 Argon 主题包（可切换，出厂默认改为 Vantage）、OAF 家长控制、QModem、OpenClash + Mihomo 内核、SmartDNS / UPnP / SQM / udpxy、EIP93 硬件加密、BBR+fq、RPS/RFS/XPS、4 档 CPU 温控守护、`patch-supported-devices.py` 的 sysupgrade 元数据修复等。
 
-差异仅：新增上述五组插件与 `kmod-tun`；PassWall 反向断言豁免；LAN4 改为第二 WAN（双 WAN，见上）；编入 WiFi EEPROM 公版；正式版 5 机型工作流不再自动触发。固件体积会明显增大（xray-core / sing-box / easytier-core 等均为数 MB 级），刷机前请确认闪存余量并自备 TTL 恢复手段。
+差异仅：新增上述六组插件与 `kmod-tun`；PassWall 反向断言豁免；Vantage 设为出厂默认主题；LAN4 改为第二 WAN（双 WAN，见上）；编入 WiFi EEPROM 公版；正式版 5 机型工作流不再自动触发。固件体积会明显增大（xray-core / sing-box / easytier-core 等均为数 MB 级），刷机前请确认闪存余量并自备 TTL 恢复手段。
 
 ### 体积控制（可选）
 

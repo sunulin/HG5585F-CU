@@ -39,7 +39,7 @@ jobs:
       # 打开 CU 定制分支：PassWall feeds + VNT 1.2.16 / EasyTier 源码包 + 专用 seed
       CU_CUSTOM: "1"
       # prepare.sh 末尾的「关键包校验」会逐项检查这些新增包
-      EXTRA_REQUIRED_PKGS: "luci-app-passwall luci-app-vnt vnt luci-app-easytier easytier zerotier kmod-tun ttyd luci-app-ttyd xray-core sing-box chinadns-ng dns2socks microsocks tcping geoview dnsmasq-full"
+      EXTRA_REQUIRED_PKGS: "luci-app-passwall luci-app-vnt vnt luci-app-easytier easytier zerotier kmod-tun ttyd luci-app-ttyd luci-theme-vantage luci-app-vantage luci-i18n-vantage-theme-zh-cn luci-i18n-vantage-zh-cn xray-core sing-box chinadns-ng dns2socks microsocks tcping geoview dnsmasq-full"
     steps:
       - name: 检出本仓库（配置与脚本）
         uses: actions/checkout@v4
