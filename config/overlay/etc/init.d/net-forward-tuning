@@ -1,0 +1,40 @@
+#!/bin/sh /etc/rc.common
+# 全机型网络转发调优（R16a）：
+#   - 预加载 nf_conntrack / tcp_bbr / sch_fq：保证 net.netfilter.* 参数可写、
+#     BBR 拥塞控制与 fq pacing 真正生效（START=11 时这些模块可能尚未加载）
+#   - conntrack 哈希桶扩到 65536/4=16384，避免大表退化成链表
+#   - 重新应用 sysctl（本脚本在防火墙/网络就绪后的 START=95 再应用一次）
+#   - 对全部物理网卡设置 RPS/RFS/XPS（OAF 开启时硬件卸载关闭，转发走软件路径，
+#     必须把 RX 软中断分摊到多核并放大 NAPI 预算）
+START=95
+
+. /usr/lib/net-forward-tuning.sh
+
+start() {
+	modprobe nf_conntrack 2>/dev/null || true
+	modprobe tcp_bbr 2>/dev/null || true
+	modprobe sch_fq 2>/dev/null || true
+
+	if [ -w /sys/module/nf_conntrack/parameters/hashsize ]; then
+		echo 16384 > /sys/module/nf_conntrack/parameters/hashsize 2>/dev/null || true
+	fi
+
+	for c in /etc/sysctl.d/90-rps.conf /etc/sysctl.d/91-net-tuning.conf; do
+		[ -f "$c" ] && sysctl -e -p "$c" >/dev/null 2>&1
+	done
+
+	# BBR + fq pacing 二次确认（kmod-tcp-bbr 只写 tcp_congestion_control）
+	if grep -qw bbr /proc/sys/net/ipv4/tcp_available_congestion_control 2>/dev/null; then
+		sysctl -e -w net.ipv4.tcp_congestion_control=bbr >/dev/null 2>&1
+		sysctl -e -w net.core.default_qdisc=fq >/dev/null 2>&1
+	fi
+
+	for d in /sys/class/net/*; do
+		[ -e "$d" ] || continue
+		tune_iface "${d##*/}"
+	done
+}
+
+reload() {
+	start
+}

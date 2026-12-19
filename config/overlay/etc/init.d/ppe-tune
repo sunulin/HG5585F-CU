@@ -1,0 +1,18 @@
+#!/bin/sh /etc/rc.common
+# PPE 硬件加速调优：bind_rate 默认 30（同一条流连续 30 个包才触发硬件绑定），
+# 大量短连接/高并发下流还没绑定就结束了，硬件加速吃不满。
+# 上游 928 补丁已暴露 /sys/kernel/debug/ppe/bind_rate 可读写接口，
+# 社区结合 64K 表盘实测推荐 2（UDP 老化延长由驱动侧处理）。
+# START=99 确保 debugfs 挂载且 PPE 初始化完成后写入；由 /etc/rc.d/S99 自启。
+START=99
+
+start() {
+	i=0
+	while [ "$i" -lt 10 ]; do
+		[ -w /sys/kernel/debug/ppe/bind_rate ] && break
+		i=$((i + 1))
+		sleep 1
+	done
+	[ -w /sys/kernel/debug/ppe/bind_rate ] && echo 2 > /sys/kernel/debug/ppe/bind_rate 2>/dev/null
+	return 0
+}

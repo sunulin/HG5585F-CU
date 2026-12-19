@@ -1,0 +1,65 @@
+#!/bin/sh /etc/rc.common
+# 全机型 CPU 温度优化（R16a）：
+#   1) 静态限频：AN7581/AN7583 默认最高 1.2GHz，限制到 1.0GHz；ondemand
+#      更保守升频（up_threshold=90）、更久才降档（sampling_down_factor=20）、
+#      100ms 采样，并关闭 boost / io_is_busy，减少持续负载与待机发热。
+#   2) 动态温控：由 /usr/sbin/cpu-thermal-guard 守护，按 CPU/SOC 温度
+#      分档压频（>=70°C→0.9GHz、>=78°C→0.8GHz、>=85°C→最低频，带滞回）。
+#   每次启动都生效，不依赖一次性 uci-defaults；通过 /etc/rc.d/S90 自启。
+START=90
+USE_PROCD=1
+
+cap=1000000
+
+# 写 sysfs 小工具：文件不存在或不可写时静默跳过
+w() {
+	[ -w "$1" ] && echo "$2" > "$1" 2>/dev/null
+	return 0
+}
+
+tune_ondemand() {
+	# 兼容「全局 cpufreq/ondemand」与「按 policy 的 policy*/ondemand」两种内核布局
+	for od in /sys/devices/system/cpu/cpufreq/ondemand \
+	          /sys/devices/system/cpu/cpufreq/policy*/ondemand; do
+		[ -d "$od" ] || continue
+		w "$od/up_threshold" 90
+		w "$od/sampling_down_factor" 20
+		w "$od/sampling_rate" 100000
+		w "$od/ignore_nice_load" 1
+		w "$od/io_is_busy" 0
+	done
+}
+
+tune_once() {
+	for p in /sys/devices/system/cpu/cpufreq/policy*; do
+		[ -d "$p" ] || continue
+		max="$(cat "$p/cpuinfo_max_freq" 2>/dev/null)"
+		limit="$cap"
+		case "$max" in
+			''|*[!0-9]*) ;;
+			*) [ "$max" -lt "$limit" ] && limit="$max" ;;
+		esac
+		# 优先 ondemand；内核未提供时保留当前 governor，只限最高频
+		if grep -qw ondemand "$p/scaling_available_governors" 2>/dev/null; then
+			w "$p/scaling_governor" ondemand
+		fi
+		w "$p/scaling_max_freq" "$limit"
+		w "$p/boost" 0
+	done
+	tune_ondemand
+}
+
+start_service() {
+	tune_once
+	# 有温度传感器才起温控守护，避免无传感器设备空转 respawn
+	if ls /sys/class/thermal/thermal_zone*/temp >/dev/null 2>&1; then
+		procd_open_instance
+		procd_set_param command /usr/sbin/cpu-thermal-guard
+		procd_set_param respawn 3600 5 0
+		procd_close_instance
+	fi
+}
+
+reload_service() {
+	tune_once
+}

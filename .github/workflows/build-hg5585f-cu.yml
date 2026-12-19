@@ -1,0 +1,160 @@
+name: 构建 HG5585F-CU 定制固件（PassWall / VNT 1.2.16 / EasyTier）
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'config/**'
+      - 'scripts/**'
+      - 'package/**'
+      - 'extra/**'
+      - 'tests/**'
+      - '.github/workflows/build-hg5585f-cu.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: firmware-hg5585f-cu-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: 回归测试
+    runs-on: ubuntu-24.04
+    steps:
+      - name: 检出本仓库
+        uses: actions/checkout@v4
+      - name: 运行回归测试
+        run: python3 -m unittest discover -s tests -v
+
+  build:
+    name: hg5585f-cu
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      FORCE_UNSAFE_CONFIGURE: "1"
+      # 打开 CU 定制分支：PassWall feeds + VNT 1.2.16 / EasyTier 源码包 + 专用 seed
+      CU_CUSTOM: "1"
+      # prepare.sh 末尾的「关键包校验」会逐项检查这些新增包
+      EXTRA_REQUIRED_PKGS: "luci-app-passwall luci-app-vnt vnt luci-app-easytier easytier kmod-tun xray-core sing-box chinadns-ng dns2socks microsocks tcping geoview dnsmasq-full"
+    steps:
+      - name: 检出本仓库（配置与脚本）
+        uses: actions/checkout@v4
+
+      - name: 释放磁盘空间
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo apt-get clean
+          df -h
+
+      - name: 安装编译依赖
+        run: |
+          PKGS="build-essential clang flex bison g++ gawk gcc-multilib g++-multilib
+                gettext git libncurses-dev libssl-dev python3 python3-dev
+                python3-setuptools rsync swig unzip zlib1g-dev file wget curl
+                libtool-bin libelf-dev device-tree-compiler ccache
+                libglib2.0-dev libpixman-1-dev intltool quilt ecj fastjar
+                gcc-riscv64-unknown-elf binutils-riscv64-unknown-elf"
+          OPTS="-y --no-install-recommends -o Acquire::Retries=8 -o Acquire::http::Timeout=120 -o Acquire::https::Timeout=120"
+          sudo apt-get update -o Acquire::Retries=8 || true
+          for i in 1 2 3 4; do
+            if sudo apt-get install $OPTS $PKGS; then
+              echo "依赖安装成功（第 $i 次尝试）"
+              exit 0
+            fi
+            echo "::warning::第 $i 次安装依赖失败，切换镜像源后重试"
+            sudo sed -i -E 's#https?://(azure\.)?archive\.ubuntu\.com#http://archive.ubuntu.com#g; s#https?://security\.ubuntu\.com#http://security.ubuntu.com#g' \
+              /etc/apt/sources.list /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list 2>/dev/null || true
+            sleep 20
+            sudo apt-get update -o Acquire::Retries=8 || true
+          done
+          echo "::error::依赖安装连续 4 次失败"
+          exit 1
+
+      - name: 校验 RISC-V 交叉工具链（HG5585F WiFi NPU 固件补丁依赖）
+        run: |
+          riscv64-unknown-elf-gcc --version | head -1
+          riscv64-unknown-elf-nm --version | head -1
+          riscv64-unknown-elf-objcopy --version | head -1
+
+      - name: 恢复源码包缓存（dl）
+        uses: actions/cache@v4
+        with:
+          path: cache/dl
+          key: dl-cu-v1
+          restore-keys: |
+            dl-cu-
+            dl-
+
+      - name: 恢复编译缓存（ccache）
+        uses: actions/cache/restore@v4
+        with:
+          path: cache/ccache
+          key: ccache-firmware-hg5585f-cu-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ccache-firmware-hg5585f-cu-
+
+      - name: 限制 ccache 体积
+        run: |
+          export CCACHE_DIR="$PWD/cache/ccache"
+          mkdir -p "$CCACHE_DIR"
+          ccache -M 2G >/dev/null 2>&1 || true
+          ccache -s 2>/dev/null | head -10 || true
+
+      - name: 准备源码 / feeds / 定制 / 配置
+        run: bash scripts/prepare.sh hg5585f-cu fiberhome_hg5585f-cu an7581
+
+      - name: 下载并编译
+        run: bash scripts/build.sh hg5585f-cu fiberhome_hg5585f-cu an7581
+
+      - name: 保存 ccache
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: cache/ccache
+          key: ccache-firmware-hg5585f-cu-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: 上传固件
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-hg5585f-cu
+          path: output/hg5585f-cu/
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: 上传完整编译日志
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: log-hg5585f-cu
+          path: build-hg5585f-cu.log
+          if-no-files-found: ignore
+          retention-days: 30
+
+  publish:
+    name: 发布到 Release
+    needs: build
+    if: ${{ needs.build.result == 'success' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: 下载固件
+        uses: actions/download-artifact@v4
+        with:
+          name: firmware-hg5585f-cu
+          path: dist
+
+      - name: 列出待发布文件
+        run: find dist -type f -printf '%s  %p\n' | sort -k2
+
+      - name: 创建 Release 并上传固件
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="fw-hg5585f-cu-$(date +%Y%m%d-%H%M%S)-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "HG5585F-CU 定制版 $(date +%Y%m%d-%H%M)" \
+            --notes "HG5585F-CU（AN7581 + MT7916D WiFi）：在原 R16c 基线之上恢复 PassWall（Openwrt-Passwall 官方 feeds，含 xray-core / sing-box 等核心），新增 VNT 1.2.16（lmq8267/luci-app-vnt tag 1.2.16，已修正官方 v1.2.16 二进制下载路径）与 EasyTier（官方 luci-app-easytier），并编入 kmod-tun。其余调优、OAF、MYOS-NEW 主题、QModem、OpenClash 等与正式版一致。"

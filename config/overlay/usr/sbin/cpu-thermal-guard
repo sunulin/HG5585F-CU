@@ -1,0 +1,129 @@
+#!/bin/sh
+# CPU 温控守护（R16a）：按 CPU/SOC 温度分档限制最高频，带滞回避免抖动。
+#   档位 3 = 1.0GHz（默认上限）
+#   档位 2 = 0.9GHz（>=70°C 触发，<=62°C 回落）
+#   档位 1 = 0.8GHz（>=78°C 触发，<=64°C 回落；<=62°C 直接回 3 档）
+#   档位 0 = 最低可用频点（>=85°C 触发，<=70°C 回 1 档）
+# 温度取全部 CPU/SOC 相关 thermal_zone 的最高值（无匹配类型时回退为全部
+# 正值读数的最高值），避免只盯 thermal_zone0 漏掉真正的 CPU 传感器。
+# 只在档位变化时写 scaling_max_freq，不干扰用户在 LuCI 里的临时调频。
+
+CAP=1000000
+MID=900000
+LOW=800000
+LEVEL=3
+APPLIED=""
+
+# 最低可用频点：优先 scaling_available_frequencies，其次 stats/time_in_state，
+# 都没有时退回 600MHz（写 sysfs 时还会再按 cpuinfo_max_freq 夹一次）
+lowest_freq() {
+	m=""
+	for p in /sys/devices/system/cpu/cpufreq/policy*; do
+		[ -d "$p" ] || continue
+		f="$(cat "$p/scaling_available_frequencies" 2>/dev/null)"
+		if [ -z "$f" ]; then
+			f="$(awk '{print $1}' "$p/stats/time_in_state" 2>/dev/null)"
+		fi
+		for v in $f; do
+			case "$v" in ''|*[!0-9]*) continue ;; esac
+			if [ -z "$m" ] || [ "$v" -lt "$m" ]; then
+				m="$v"
+			fi
+		done
+	done
+	[ -n "$m" ] || m=600000
+	echo "$m"
+}
+
+EMERG="$(lowest_freq)"
+
+apply_limit() {
+	limit="$1"
+	for p in /sys/devices/system/cpu/cpufreq/policy*; do
+		[ -d "$p" ] || continue
+		max="$(cat "$p/cpuinfo_max_freq" 2>/dev/null)"
+		v="$limit"
+		case "$max" in
+			''|*[!0-9]*) ;;
+			*) [ "$max" -lt "$v" ] && v="$max" ;;
+		esac
+		[ -w "$p/scaling_max_freq" ] && echo "$v" > "$p/scaling_max_freq" 2>/dev/null
+	done
+	return 0
+}
+
+read_temp() {
+	best=""
+	fallback=""
+	for z in /sys/class/thermal/thermal_zone*; do
+		[ -d "$z" ] || continue
+		v="$(cat "$z/temp" 2>/dev/null)"
+		case "$v" in ''|*[!0-9]*) continue ;; esac
+		[ "$v" -gt 0 ] 2>/dev/null || continue
+		if [ -z "$fallback" ] || [ "$v" -gt "$fallback" ]; then
+			fallback="$v"
+		fi
+		type="$(cat "$z/type" 2>/dev/null | tr 'A-Z' 'a-z')"
+		case "$type" in
+			*cpu*|*soc*|*airoha*|*core*|*package*|*tsens*)
+				if [ -z "$best" ] || [ "$v" -gt "$best" ]; then
+					best="$v"
+				fi
+				;;
+		esac
+	done
+	[ -n "$best" ] || best="$fallback"
+	[ -n "$best" ] || return 1
+	echo "$best"
+}
+
+while :; do
+	t="$(read_temp || true)"
+	if [ -n "$t" ]; then
+		case "$LEVEL" in
+		3)
+			if [ "$t" -ge 85000 ]; then
+				LEVEL=0
+			elif [ "$t" -ge 78000 ]; then
+				LEVEL=1
+			elif [ "$t" -ge 70000 ]; then
+				LEVEL=2
+			fi
+			;;
+		2)
+			if [ "$t" -ge 85000 ]; then
+				LEVEL=0
+			elif [ "$t" -ge 78000 ]; then
+				LEVEL=1
+			elif [ "$t" -le 62000 ]; then
+				LEVEL=3
+			fi
+			;;
+		1)
+			if [ "$t" -ge 85000 ]; then
+				LEVEL=0
+			elif [ "$t" -le 62000 ]; then
+				LEVEL=3
+			elif [ "$t" -le 64000 ]; then
+				LEVEL=2
+			fi
+			;;
+		0)
+			if [ "$t" -le 70000 ]; then
+				LEVEL=1
+			fi
+			;;
+		esac
+		# 只在档位变化时写 sysfs；启动后首次运行必定落一次默认上限
+		if [ "$APPLIED" != "$LEVEL" ]; then
+			APPLIED="$LEVEL"
+			case "$LEVEL" in
+			0) apply_limit "$EMERG" ;;
+			1) apply_limit "$LOW" ;;
+			2) apply_limit "$MID" ;;
+			*) apply_limit "$CAP" ;;
+			esac
+		fi
+	fi
+	sleep 5
+done

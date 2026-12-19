@@ -1,0 +1,8 @@
+#!/bin/sh
+# 网卡上线热插拔：对新增物理接口应用 RPS/RFS/XPS（逻辑见公共函数）
+[ "$ACTION" = "add" ] || exit 0
+[ -n "$INTERFACE" ] || exit 0
+[ -r /usr/lib/net-forward-tuning.sh ] || exit 0
+. /usr/lib/net-forward-tuning.sh
+tune_iface "$INTERFACE"
+exit 0

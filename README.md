@@ -1,0 +1,74 @@
+# HG5585F-CU 定制固件（PassWall / VNT 1.2.16 / EasyTier）
+
+基于 [`zxl8888888888/an7581-an7583`](https://github.com/zxl8888888888/an7581-an7583) 的 R16c 基线，为 **HG5585F-CU**（Airoha AN7581 + MT7916D WiFi）单独出一个固件，在正式版基础上恢复 **PassWall**、新增 **VNT 1.2.16** 与 **EasyTier**。
+
+原仓库完整说明见 [README-UPSTREAM.md](README-UPSTREAM.md)。
+
+## 一句话结论
+
+只构建一个机型 `hg5585f-cu`，改动集中在一个开关（`CU_CUSTOM=1`）、一份专用 seed 和一个专用工作流，不改正式版 5 机型的默认行为。
+
+| 项 | 值 |
+| --- | --- |
+| 机型 | `hg5585f-cu` |
+| Profile | `fiberhome_hg5585f-cu` |
+| 子目标 | `airoha/an7581` |
+| 工作流 | `.github/workflows/build-hg5585f-cu.yml` |
+| 配置种子 | `extra/seed-cu.config` |
+| WiFi | MT7916D（`kmod-mt7915e` / `mt7916-firmware` / `airoha-en7581-mt7916-npu-firmware` / `wpad-openssl`） |
+| 固件命名 | `arioha-hg5585f-cu-R<REVISION>-B26-<月>-<日>.itb` |
+
+## 新增的三组插件
+
+| 插件 | 版本 / 来源 | 包 |
+| --- | --- | --- |
+| PassWall | `Openwrt-Passwall/openwrt-passwall` + `openwrt-passwall-packages`（main，`luci-app-passwall` 26.12.13） | `luci-app-passwall`、`xray-core`、`sing-box`、`chinadns-ng`、`dns2socks`、`microsocks`、`tcping`、`geoview`、`dnsmasq-full` |
+| VNT | `lmq8267/luci-app-vnt` **tag 1.2.16**（`vnt` 客户端 1.2.16） | `luci-app-vnt`、`vnt`、`kmod-tun` |
+| EasyTier | `EasyTier/luci-app-easytier`（`version.mk` = 2.7.0） | `luci-app-easytier`、`easytier`、`kmod-tun` |
+
+> VNT 服务端 `vnts` 是独立的 1.2.12 版本，本定制版**不编入**；客户端严格锁定 1.2.16。
+
+## 关键实现点
+
+1. **`CU_CUSTOM` 开关**（`scripts/prepare.sh`）：由工作流环境变量 `CU_CUSTOM: "1"` 打开；关闭时行为与原仓库完全一致。
+2. **PassWall feed 顺序**：官方要求把 `passwall_packages` / `passwall_luci` 放在 `feeds.conf` **顶部**，否则 `xray-core` / `sing-box` / `chinadns-ng` 等同名包会被 `immortalwrt/packages` 抢先安装。prepare 阶段用 `sed -i '1i ...'` 注入并校验。
+3. **VNT 1.2.16 下载路径修正**：该 tag 的 `vnt/Makefile` 仍拼老地址 `.../download/1.2.16/vnt-aarch64-unknown-linux-musl-1.2.16.tar.gz`（404）。官方实际 tag 为 `v1.2.16`、资产名带 `v` 前缀，prepare 阶段精确 patch 成 `.../download/v1.2.16/vnt-aarch64-unknown-linux-musl-v1.2.16.tar.gz`，并在编译前用 `curl -fsIL` 提前探测 VNT / EasyTier 两个二进制，避免白跑数小时才失败。
+4. **EasyTier `version.mk`**：两个 Makefile 用 `-include ../version.mk`，所以复制 `version.mk` 到构建树的 `package/` 根目录。
+5. **断言适配**：原 `prepare.sh` 有「PassWall / Xray / sing-box 不得入选」的反向断言，CU 模式下豁免 passwall 相关项，`accesscontrol` / `wechatpush` / `serverchan` 仍禁止。工作流通过 `EXTRA_REQUIRED_PKGS` 把新包加入末尾的「关键包校验」，defconfig 静默丢弃会直接失败。
+6. **正式版工作流**：`build.yml` 改为仅 `workflow_dispatch`，避免一次 push 触发 5 机型全量编译；其余个人版/光猫版/诊断/手动发布工作流保持原样（也仅手动触发）。
+
+## 如何构建
+
+- 推送到 `main`（`config/**`、`scripts/**`、`package/**`、`extra/**`、`tests/**` 或该工作流自身变更）自动触发；
+- 或在 GitHub **Actions → 构建 HG5585F-CU 定制固件 → Run workflow** 手动触发；
+- 产物：`firmware-hg5585f-cu` artifact（90 天）+ 自动创建的 Release（含 `.itb` 与 `BUILD-INFO.txt`）。
+
+构建环境沿用原仓库：Ubuntu 24.04 runner、`qwe-qaq/ponwrt`（OpenWrt main / 内核 6.18 / APK）、`gcc-riscv64-unknown-elf` 等依赖、dl/ccache 缓存。首次全量编译通常数小时。
+
+## 与正式版的差异
+
+正式版基线功能全部保留：M-OS R16c 版本标识、MYOS-NEW 主题（Argon 回退）、OAF 家长控制、QModem、OpenClash + Mihomo 内核、SmartDNS / UPnP / SQM / udpxy、EIP93 硬件加密、BBR+fq、RPS/RFS/XPS、4 档 CPU 温控守护、`patch-supported-devices.py` 的 sysupgrade 元数据修复等。
+
+差异仅：新增上述三组插件与 `kmod-tun`；PassWall 反向断言豁免；正式版 5 机型工作流不再自动触发。固件体积会明显增大（xray-core / sing-box / easytier-core 等均为数 MB 级），刷机前请确认闪存余量并自备 TTL 恢复手段。
+
+### 体积控制（可选）
+
+若镜像超出分区，可在 `extra/seed-cu.config` 末尾追加以下显式关闭项，去掉 PassWall 默认带出但不是必须的核心；改完重新 push 即会自动重编：
+
+```
+# CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Haproxy is not set
+# CONFIG_PACKAGE_luci-app-passwall_INCLUDE_V2ray_Plugin is not set
+# CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Shadowsocks_Rust_Client is not set
+# CONFIG_PACKAGE_luci-app-passwall_INCLUDE_ShadowsocksR_Libev_Client is not set
+# CONFIG_EASYTIER_INCLUDE_WEBCONSOLE is not set
+```
+
+`luci-app-passwall` 本身的 `INCLUDE_Xray` / `INCLUDE_SingBox` 建议保留，否则界面里大部分节点类型不可用。
+
+## 推送到自己的 GitHub
+
+见 [`push-to-github.sh`](push-to-github.sh)：给一个具备 `repo` 权限的 PAT，即可创建仓库、推送 `main` 并可选触发首次构建。
+
+```
+GITHUB_TOKEN=<PAT> bash push-to-github.sh
+```
