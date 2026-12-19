@@ -1,6 +1,6 @@
-# HG5585F-CU 定制固件（PassWall / VNT 1.2.16 / EasyTier）
+# HG5585F-CU 定制固件（PassWall / VNT 1.2.16 / EasyTier / ZeroTier）
 
-基于 [`zxl8888888888/an7581-an7583`](https://github.com/zxl8888888888/an7581-an7583) 的 R16c 基线，为 **HG5585F-CU**（Airoha AN7581 + MT7916D WiFi）单独出一个固件，在正式版基础上恢复 **PassWall**、新增 **VNT 1.2.16** 与 **EasyTier**。
+基于 [`zxl8888888888/an7581-an7583`](https://github.com/zxl8888888888/an7581-an7583) 的 R16c 基线，为 **HG5585F-CU**（Airoha AN7581 + MT7916D WiFi）单独出一个固件，在正式版基础上恢复 **PassWall**、新增 **VNT 1.2.16**、**EasyTier** 与 **ZeroTier**。
 
 原仓库完整说明见 [README-UPSTREAM.md](README-UPSTREAM.md)。
 
@@ -18,6 +18,14 @@
 | WiFi | MT7916D（`kmod-mt7915e` / `mt7916-firmware` / `airoha-en7581-mt7916-npu-firmware` / `wpad-openssl`） |
 | 固件命名 | `arioha-hg5585f-cu-R<REVISION>-B26-<月>-<日>.itb` |
 
+## 本次更新（2026-12-19 21:30）：CU 版加入 ZeroTier（仅代码，未生成新固件）
+
+在 `extra/seed-cu.config` 加入 `zerotier`、`luci-app-zerotier`、`luci-i18n-zerotier-zh-cn` 三行（与 `extra/seed-personal.config` 同源），并在 `build-hg5585f-cu.yml` 的 `EXTRA_REQUIRED_PKGS` 加入 `zerotier` 参与关键包校验。zerotier 由现有 `immortalwrt/packages` 与 `immortalwrt/luci` feed 提供，**无需改 `scripts/prepare.sh` 或注入新 feed**。
+
+> **本次只更新代码，没有生成新固件**：提交信息带 `[skip ci]`，GitHub Actions 会跳过 push 触发的工作流；且 `concurrency` 配置未改动。当前正在进行的构建 [run 50479254219](https://github.com/sunulin/HG5585F-CU/actions/runs/50479254219) 基于旧 commit `9525c2a`，**产出的固件不含 zerotier**。要让 zerotier 真正进固件，需之后在 Actions 手动 **Run workflow**（会重新全量编译）。
+
+配置不进固件：不固化任何 ZT 节点身份/示例网络，刷机后以全新节点 `zerotier-cli join d3ecf5726dff42b2` 并在 ZT Central 授权一次。
+
 ## 本次更新（2026-12-19）：WiFi EEPROM 公版
 
 新增 [`wifi/`](wifi/) 目录：基于用户提供的 **5 份逐台 MT7916 WiFi 校准数据**生成**公版** `wifi/mt7916_eeprom.bin`（sha256 `2d390674…`），用于修补刷机后无线缺失的问题，附生成脚本、差异报告与来源校验清单。
@@ -33,13 +41,14 @@
 | 对照产物 | `wifi/mt7916_eeprom_consensus.bin`（逐字节中位数共识版） |
 | 用途 | 作为 `/lib/firmware/mediatek/mt7916_eeprom.bin` 编进固件，或直接写入已刷机机器 |
 
-## 新增的三组插件
+## 新增的四组插件
 
 | 插件 | 版本 / 来源 | 包 |
 | --- | --- | --- |
 | PassWall | `Openwrt-Passwall/openwrt-passwall` + `openwrt-passwall-packages`（main，`luci-app-passwall` 26.12.13） | `luci-app-passwall`、`xray-core`、`sing-box`、`chinadns-ng`、`dns2socks`、`microsocks`、`tcping`、`geoview`、`dnsmasq-full` |
 | VNT | `lmq8267/luci-app-vnt` **tag 1.2.16**（`vnt` 客户端 1.2.16） | `luci-app-vnt`、`vnt`、`kmod-tun` |
 | EasyTier | `EasyTier/luci-app-easytier`（`version.mk` = 2.7.0） | `luci-app-easytier`、`easytier`、`kmod-tun` |
+| ZeroTier | `immortalwrt/packages` + `immortalwrt/luci` feed（官方包，1.14.x） | `zerotier`、`luci-app-zerotier`、`luci-i18n-zerotier-zh-cn` |
 
 > VNT 服务端 `vnts` 是独立的 1.2.12 版本，本定制版**不编入**；客户端严格锁定 1.2.16。
 
@@ -65,7 +74,7 @@
 
 正式版基线功能全部保留：M-OS R16c 版本标识、MYOS-NEW 主题（Argon 回退）、OAF 家长控制、QModem、OpenClash + Mihomo 内核、SmartDNS / UPnP / SQM / udpxy、EIP93 硬件加密、BBR+fq、RPS/RFS/XPS、4 档 CPU 温控守护、`patch-supported-devices.py` 的 sysupgrade 元数据修复等。
 
-差异仅：新增上述三组插件与 `kmod-tun`；PassWall 反向断言豁免；正式版 5 机型工作流不再自动触发。固件体积会明显增大（xray-core / sing-box / easytier-core 等均为数 MB 级），刷机前请确认闪存余量并自备 TTL 恢复手段。
+差异仅：新增上述四组插件与 `kmod-tun`；PassWall 反向断言豁免；正式版 5 机型工作流不再自动触发。固件体积会明显增大（xray-core / sing-box / easytier-core 等均为数 MB 级），刷机前请确认闪存余量并自备 TTL 恢复手段。
 
 ### 体积控制（可选）
 
