@@ -21,6 +21,22 @@
 | WiFi EEPROM | 公版 `wifi/mt7916_eeprom.bin` 已编入 `/lib/firmware/mediatek/` |
 | 出厂主题 | **Vantage**（`luci-theme-vantage` 1.4.0，深色/浅色/自动；MYOS-NEW、Argon 保留可切） |
 
+## 本次更新（2026-12-20 06:26）：修复自建 feed 在线死链（仅代码，未生成新固件）
+
+现场 30 段路由器跑 `apk update` 时，6 个 `downloads.immortalwrt.org` 源报 `wget: exited with error 8` + `6 unavailable`（rc=6）。实测这 6 个 URL 一律 **404**，正常的 6 个源与 Vantage 签名仓库均 200；官方 `snapshots/packages/aarch64_cortex-a53/` 目录索引与 `feeds.conf` 都只有 `base` / `luci` / `packages` / `routing` / `telephony` 五个 feed，所以是**永久性死链，不是网络或证书问题**。
+
+根因在构建期：`include/feeds.mk` 的 `FeedSourcesAppendAPK` 按 `feeds.conf` 给每个 feed 生成一行 `%U/packages/%A/<feed>/packages.adb` 写进 `/etc/apk/repositories.d/distfeeds.list`，而本库 `feeds.conf` 里的自建 feed 并没有在官方下载站发布在线仓库。
+
+| 项 | 实现 |
+| --- | --- |
+| 官方内建机制 | `scripts/feeds` 的 `feed_config` 把 `CONFIG_FEED_<name>` 定义为 **tristate**，帮助文本明确写 "Say M to add the feed commented out."；`=m` 时 `FeedSourcesAppendAPK` 给该行加 `# ` 前缀 |
+| 修复 | `scripts/prepare.sh` **6.1**：`make defconfig` 后把 `onu` / `passwall_luci` / `passwall_packages` / `pon_drivers` / `qmodem` / `video` / `vantage` 共 7 个 `CONFIG_FEED_*` 置 `m`，带断言；只影响生成的仓库行是否注释，不影响 feed 包参与编译（`feeds.mk` 中该符号仅被 `FeedSourcesAppend*` 使用） |
+| 为什么是 7 个 | 现场固件是 6 个死链；`ee0ce53` 加入的 `vantage` feed 会让**下次编译**的固件再多一条 `vantage` 死链（其在线仓库走 `customfeeds.list` 的签名仓库，不走官方站），一并纳入 |
+| 真机侧 | 已在 30 段路由器注释 6 行并留 `distfeeds.list.bak`：`apk update` rc=0、`OK: 10351 distinct packages available`，`apk upgrade --simulate` 不再需要 `--force-missing-repositories` |
+| 校验 | `bash -n` 通过；回归测试 42 项全过（新增 1 项）；离线复现 `FeedSourcesAppendAPK`：13 行中官方 6 行有效、7 行被注释 |
+
+本次仅更新代码，提交带 `[skip ci]`，**不触发新编译、不生成新固件**。
+
 ## 本次更新（2026-12-20 06:15）：Vantage 主题 + 仪表盘编进固件，重新编译
 
 把 **Vantage 1.4.0**（`anothaDev/luci-theme-vantage`）作为 OpenWrt feed 编进固件，与现场 30 段路由器上已装的版本一致。
@@ -110,6 +126,7 @@
 8. **WiFi EEPROM 公版注入**（`scripts/prepare.sh` 3.0.3c）：`wifi/mt7916_eeprom.bin` 经 4096 B / magic `0x7916` / SHA256 校验后 `install -m 0644` 到 overlay 的 `/lib/firmware/mediatek/`，落地后二次校验，修复刷机后无线缺失。
 9. **ttyd 网页终端**：只加 seed 三行与 `EXTRA_REQUIRED_PKGS` 两项，走现有 `immortalwrt/packages` + `immortalwrt/luci` feed；`luci-app-ttyd` 的 `LUCI_DEPENDS` 自动带 `ttyd`，中文界面由 `CONFIG_LUCI_LANG_zh_Hans=y` 带出。
 10. **Vantage feed 与出厂主题**（`scripts/prepare.sh` feed 段 + 3.0.1b）：`CU_CUSTOM` 分支追加 pin `v1.4.0` 的 `src-git vantage`；静态 `/etc/config/luci` 直接写终态（`mediaurlbase` + `themes.Vantage`），不走 uci-defaults，规避官方警告的字母序抢占；seed 4 行与 `EXTRA_REQUIRED_PKGS` 同步。
+11. **自建 feed 在线死链**（`scripts/prepare.sh` 6.1）：`make defconfig` 后把 7 个自建 feed 的 `CONFIG_FEED_*` 置 `m`，用官方 tristate 机制让 `distfeeds.list` 自动注释掉没有在线仓库的行，消除 `apk update` 的 `wget error 8`；不影响 feed 包编译。
 
 ## 如何构建
 

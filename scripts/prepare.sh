@@ -1096,6 +1096,43 @@ QFIREHOSE
 fi
 make defconfig
 
+# ---------------------------------------------------------------
+# 6.1) 自建 feed 没有在线 apk 仓库：注释掉 distfeeds.list 里的死链行
+#   include/feeds.mk 的 FeedSourcesAppendAPK 按 CONFIG_FEED_<feed> 生成
+#   %U/packages/%A/<feed>/packages.adb；值为 y 时正常写，值为 m 时加 "# "
+#   前缀（scripts/feeds 的 feed_config 明确写 "Say M to add the feed
+#   commented out."）。官方下载站只发布 base/luci/packages/routing/
+#   telephony 五个 feed 目录，本库 feeds.conf 里的自建 feed 没有在线仓库，
+#   运行时 apk update 会报 "wget: exited with error 8" 与 unavailable；
+#   Vantage feed 同理（其在线仓库走 customfeeds.list 的签名仓库，不走官方站）。
+#   =m 只影响生成的仓库行是否注释，不影响 feed 包参与编译：feeds.mk 里
+#   CONFIG_FEED_* 仅用于 FeedSourcesAppend*，FEEDS_AVAILABLE 与
+#   PACKAGE_SUBDIRS 均不读该符号。
+# ---------------------------------------------------------------
+if grep -q '^CONFIG_PER_FEED_REPO=y$' .config; then
+  DEAD_FEEDS="onu passwall_luci passwall_packages pon_drivers qmodem video vantage"
+  for feed in $DEAD_FEEDS; do
+    k="CONFIG_FEED_${feed}"
+    if grep -q "^${k}=y$" .config; then
+      sed -i "s|^${k}=y$|${k}=m|" .config
+    elif grep -q "^# ${k} is not set$" .config; then
+      sed -i "s|^# ${k} is not set$|${k}=m|" .config
+    elif ! grep -q "^${k}=m$" .config; then
+      echo "提示：feed ${feed} 无对应 CONFIG_FEED 符号，跳过"
+    fi
+  done
+  BAD_FEEDS=""
+  for feed in $DEAD_FEEDS; do
+    grep -q "^CONFIG_FEED_${feed}=y$" .config && BAD_FEEDS="$BAD_FEEDS $feed"
+  done
+  [ -z "$BAD_FEEDS" ] || {
+    echo "::error::自建 feed 在线源未注释:$BAD_FEEDS（apk update 会有 404 源）"
+    exit 1; }
+  echo "自建 feed 在线源已注释（CONFIG_FEED_*=m）：$DEAD_FEEDS"
+else
+  echo "::warning::CONFIG_PER_FEED_REPO 未启用，跳过自建 feed 源注释"
+fi
+
 # WiFi 机型（HG5585F-CT/CU、H3C HM2004-DU）预检：
 #   - 确认 MT7916 WiFi / NPU 固件 / wpad 包未被 defconfig 静默丢弃
 #   - airoha-en7581-mt7916-npu-firmware 的 tdma_retry.py 在编译期需用
