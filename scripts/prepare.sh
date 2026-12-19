@@ -416,6 +416,79 @@ PY
 grep -q "flow_offloading_hw" "$OVL/etc/config/firewall" || {
   echo "::error::firewall flow_offloading_hw 校验失败"; exit 1; }
 
+# 3.0.3b CU 定制：LAN4 从 LAN 桥移出，改为第二 WAN（pon0 保留为第一 WAN）
+#   上游 02_network 的 fiberhome,hg5585f-cu 分支把 4 个电口全给 LAN、pon0 给 WAN：
+#     ucidef_set_interfaces_lan_wan "lan1 lan2 lan3 lan4" "pon0"
+#   本定制版改成 "lan1 lan2 lan3" "pon0"，再用 ucidef_set_interface 追加
+#   wan2(lan4, dhcp, metric 20)。config_generate 会遍历 board.json 的 network
+#   对象生成 /etc/config/network（dhcp 分支会自动带出 wan26 dhcpv6），与 3.0
+#   的「静态配置文件化 / 首启即终态」一致；不动 DTS 与 01_leds，lan4 面板灯
+#   仍绑 netdev "lan4"，照常亮，只是变成第二 WAN 的链路灯。
+#   metric 20 让 wan(pon0) 保持主默认路由，避免两条同 metric 默认路由冲突。
+NWF="$SRC/target/linux/airoha/an7581/base-files/etc/board.d/02_network"
+[ -f "$NWF" ] || { echo "::error::02_network 未找到"; exit 1; }
+python3 - "$NWF" <<'PY'
+import sys
+p = sys.argv[1]
+lines = open(p, encoding="utf-8").read().splitlines(keepends=True)
+# 只在 fiberhome,hg5585f-cu) case 块内替换，避免误伤 CT/HG5382A 的同名接口行
+start = next((i for i, l in enumerate(lines) if l.strip() == "fiberhome,hg5585f-cu)"), None)
+if start is None:
+    sys.exit("::error::02_network 缺少 CU case 块")
+# CU 分支内还有 case "$VARIANT" 的内层 ";;"，必须先越过 esac 再找外层 ";;"
+esac = next((i for i in range(start + 1, len(lines)) if lines[i].strip() == "esac"), None)
+if esac is None:
+    sys.exit("::error::CU case 块缺少内层 esac")
+end = next((i for i in range(esac + 1, len(lines)) if lines[i].strip() == ";;"), None)
+if end is None:
+    sys.exit("::error::CU case 块未闭合")
+block = lines[start:end]
+old_std = 'ucidef_set_interfaces_lan_wan "lan1 lan2 lan3 lan4" "pon0"'
+old_sfp = 'ucidef_set_interfaces_lan_wan "lan1 lan2 lan3 lan4 lan5 lan6" "pon0"'
+if sum(old_std in l for l in block) != 1 or sum(old_sfp in l for l in block) != 1:
+    sys.exit("::error::CU case 块接口行数量异常")
+add = '\t\t\t\tucidef_set_interface "wan2" device "lan4" protocol "dhcp" metric "20"\n'
+out = []
+for l in block:
+    if old_std in l:
+        out.append(l.replace('"lan1 lan2 lan3 lan4"', '"lan1 lan2 lan3"'))
+        out.append(add)
+    elif old_sfp in l:
+        out.append(l.replace('"lan1 lan2 lan3 lan4 lan5 lan6"', '"lan1 lan2 lan3 lan5 lan6"'))
+        out.append(add)
+    else:
+        out.append(l)
+text = "".join(lines[:start] + out + lines[end:])
+if text.count('ucidef_set_interface "wan2" device "lan4"') != 2:
+    sys.exit("::error::wan2 注入数量异常")
+# CT/HG5382A 的标准分支仍在，确认没有误改其它机型
+if old_std not in text:
+    sys.exit("::error::其它机型接口行被误改")
+open(p, "w", encoding="utf-8").write(text)
+PY
+[ $? -eq 0 ] || { echo "::error::02_network CU 双 WAN patch 失败"; exit 1; }
+grep -c 'ucidef_set_interface "wan2" device "lan4"' "$NWF" | grep -qx 2 || {
+  echo "::error::wan2 注入数量校验失败"; exit 1; }
+echo "CU 双 WAN：LAN=lan1 lan2 lan3 / wan=pon0 / wan2=lan4(dhcp,metric 20)"
+
+# 把 wan2 与 dhcpv6 自动生成的 wan26 并入 wan zone（否则第二 WAN 无 masq/转发）
+FWOUT="$OVL/etc/config/firewall"
+python3 - "$FWOUT" <<'PY'
+import re, sys
+p = sys.argv[1]
+t = open(p, encoding="utf-8").read()
+if "'wan2'" in t:
+    sys.exit(0)  # 幂等
+m = re.search(r"(\tlist\s+network\s+'wan6'\n)", t)
+if not m:
+    sys.exit("::error::firewall wan zone 缺少 wan6 锚点")
+add = "\tlist   network\t\t'wan2'\n\tlist   network\t\t'wan26'\n"
+open(p, "w", encoding="utf-8").write(t[:m.end()] + add + t[m.end():])
+PY
+[ $? -eq 0 ] || { echo "::error::firewall wan2/wan26 注入失败"; exit 1; }
+grep -q "'wan2'" "$FWOUT" && grep -q "'wan26'" "$FWOUT" || {
+  echo "::error::firewall wan2/wan26 校验失败"; exit 1; }
+
 # 3.0.4 dhcp：无需注入——上游 dnsmasq 默认 dhcp.conf 已自带 cachesize 8000
 #   （比原 98-dns-cache 配方 2000 更大），保持上游值，不再 files 覆盖。
 

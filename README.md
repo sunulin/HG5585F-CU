@@ -17,6 +17,23 @@
 | 配置种子 | `extra/seed-cu.config` |
 | WiFi | MT7916D（`kmod-mt7915e` / `mt7916-firmware` / `airoha-en7581-mt7916-npu-firmware` / `wpad-openssl`） |
 | 固件命名 | `arioha-hg5585f-cu-R<REVISION>-B26-<月>-<日>.itb` |
+| 网口布局 | `lan1-3` = LAN，`lan4` = 第二 WAN（`wan2`），`pon0` = 第一 WAN（`wan`） |
+
+## 本次更新（2026-12-19 22:15）：LAN4 改为第二 WAN（双 WAN，仅代码，未生成新固件）
+
+把面板第 4 个电口改成 WAN，且**保留光口 `pon0` 作为第一 WAN**（双 WAN）。实现位于 `scripts/prepare.sh` 的 3.0.3b：
+
+| 项 | 出厂默认 |
+| --- | --- |
+| LAN 桥 | `br-lan` = `lan1 lan2 lan3`（192.168.2.1） |
+| 第一 WAN | `wan` = `pon0`（DHCP），保持主默认路由 |
+| 第二 WAN | `wan2` = `lan4`（DHCP，`metric 20`），自动带出 `wan26`（DHCPv6） |
+| 防火墙 | wan zone 增加 `wan2` / `wan26`（masq / mtu_fix 生效） |
+| 面板灯 | `blue:lan-4` 仍绑 netdev `lan4`，照常亮，变为第二 WAN 链路灯 |
+
+做法：精确 patch 上游 `board.d/02_network` 的 `fiberhome,hg5585f-cu` case 块（标准与 usb-sfp 两个分支各注入一次 `ucidef_set_interface "wan2" …`），由 `config_generate` 遍历 board.json 生成 `/etc/config/network`，属"出厂即终态"；同时给静态 `etc/config/firewall` 的 wan zone 追加两行。`metric 20` 避免两条同 metric 默认路由冲突。**不改 DTS / 01_leds / 其它机型接口行**，patch 带注入计数与"CT 分支未被误改"断言。
+
+> 本次提交带 `[skip ci]`，只更新 GitHub 代码、**不触发编译、不生成新固件**。要让双 WAN 真正生效，需在 Actions 手动 Run workflow 全量编译一次。
 
 ## 本次更新（2026-12-19 21:30）：CU 版加入 ZeroTier（仅代码，未生成新固件）
 
@@ -60,6 +77,7 @@
 4. **EasyTier `version.mk`**：两个 Makefile 用 `-include ../version.mk`，所以复制 `version.mk` 到构建树的 `package/` 根目录。
 5. **断言适配**：原 `prepare.sh` 有「PassWall / Xray / sing-box 不得入选」的反向断言，CU 模式下豁免 passwall 相关项，`accesscontrol` / `wechatpush` / `serverchan` 仍禁止。工作流通过 `EXTRA_REQUIRED_PKGS` 把新包加入末尾的「关键包校验」，defconfig 静默丢弃会直接失败。
 6. **正式版工作流**：`build.yml` 改为仅 `workflow_dispatch`，避免一次 push 触发 5 机型全量编译；其余个人版/光猫版/诊断/手动发布工作流保持原样（也仅手动触发）。
+7. **双 WAN 网口角色**（`scripts/prepare.sh` 3.0.3b）：仅在 CU 的 `02_network` case 块内把 `lan4` 移出 LAN 桥并注入 `wan2`（dhcp / metric 20），静态 firewall 补 `wan2` / `wan26`；出厂即终态，不依赖 uci-defaults，也不动其它机型。
 
 ## 如何构建
 
@@ -74,7 +92,7 @@
 
 正式版基线功能全部保留：M-OS R16c 版本标识、MYOS-NEW 主题（Argon 回退）、OAF 家长控制、QModem、OpenClash + Mihomo 内核、SmartDNS / UPnP / SQM / udpxy、EIP93 硬件加密、BBR+fq、RPS/RFS/XPS、4 档 CPU 温控守护、`patch-supported-devices.py` 的 sysupgrade 元数据修复等。
 
-差异仅：新增上述四组插件与 `kmod-tun`；PassWall 反向断言豁免；正式版 5 机型工作流不再自动触发。固件体积会明显增大（xray-core / sing-box / easytier-core 等均为数 MB 级），刷机前请确认闪存余量并自备 TTL 恢复手段。
+差异仅：新增上述四组插件与 `kmod-tun`；PassWall 反向断言豁免；LAN4 改为第二 WAN（双 WAN，见上）；正式版 5 机型工作流不再自动触发。固件体积会明显增大（xray-core / sing-box / easytier-core 等均为数 MB 级），刷机前请确认闪存余量并自备 TTL 恢复手段。
 
 ### 体积控制（可选）
 
