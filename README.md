@@ -21,6 +21,32 @@
 | WiFi EEPROM | 公版 `wifi/mt7916_eeprom.bin` 已编入 `/lib/firmware/mediatek/` |
 | 出厂主题 | **Vantage**（`luci-theme-vantage` 1.4.0，深色/浅色/自动；MYOS-NEW、Argon 保留可切） |
 
+## 本次更新（2026-12-22 07:50）：按清单盘点并补齐 4 组插件（仅代码，未生成新固件）
+
+用户给出 12 项清单要求「原来有就有没有增加下」，逐项核对 seed、工作流关键包校验与最新固件 `apk installed` 385 包：
+
+| 清单项 | 原来 | 处理 |
+| --- | --- | --- |
+| ZeroTier | ✅ 有 | 不动 |
+| smartdns | ✅ 有（含 LuCI + 中文包） | 不动 |
+| p910nd（打印服务器） | ✅ 有（含 LuCI + 中文包） | 不动 |
+| 终端 ttyd | ✅ 有（含 LuCI + 中文包） | 不动 |
+| PassWall | ✅ 有 | 不动 |
+| VNT 1.2.16 | ✅ 有 | 不动 |
+| EasyTier | ✅ 有 | 不动 |
+| VirtualHere | ✅ 刚加 `vhusbd-online`（在线版） | 不动，正在编译 |
+| OFA 行为管理（appfilter/oaf） | ✅ 有（含 `kmod-oaf`、`oaf-feature`） | 不动 |
+| **wireguard** | ❌ 无 | **补** `wireguard-tools` + `kmod-wireguard` + `luci-proto-wireguard` |
+| **mosdns / smartdns** | smartdns ✅ / mosdns ❌ | **补** `mosdns` 5.3.3 |
+| **lucky** | ❌ 无 | **补** `lucky` 3.5.0 + `luci-app-lucky`，引入 `gdy666/luci-app-lucky.git;main` feed |
+| **AdGuard Home** | ❌ 无（且被反向断言禁止） | **补** `adguardhome` + `luci-app-adguardhome`，**解除原「不集成」断言** |
+
+**改动四处一致 + 两处配套**：`extra/seed-cu.config` 8 行、工作流 `EXTRA_REQUIRED_PKGS` 8 项、`scripts/prepare.sh`（CU 分支追加 Lucky feed、`DEAD_FEEDS` 加 `lucky` 使其 `CONFIG_FEED_*=m` 避免 `apk update` 404、解除 AdGuard Home 反向断言）、[`tests/test_cu_extras.py`](tests/test_cu_extras.py) 6 项断言；`tests/test_model_config.py` 的 DEAD_FEEDS 断言同步加 `lucky`。
+
+> **两处需要注意**：① AdGuard Home 是你之前明确要求「不集成」、被 `prepare.sh` 反向断言挡住的，本次按新指令恢复，等于**推翻旧约定**；② `smartdns` / `mosdns` / `adguardhome` 都占 53 端口，编进固件后开机默认都不自启，**同一时间只启用一个**，否则 DNS 冲突。Lucky 与 VirtualHere 一样是编译期从上游 releases 下架构二进制，仓库不内嵌。
+
+> **本次只更新仓库信息，未生成新固件**：提交带 `[skip ci]`，不会触发新编译，也不影响正在跑的 VirtualHere 编译 run。要一次编进全部需重新触发。
+
 ## 本次更新（2026-12-21 18:10）：加入 VirtualHere USB Server（仅代码，未生成新固件）
 
 把 **VirtualHere（USB over IP 服务端）** 以「在线版」形式编进 CU 固件：自建 GPL 包 [`package/vhusbd-online/`](package/vhusbd-online/)（`Makefile` + `vhusbd.init` + `vhusbd.config` + 在线下载器），由 `scripts/prepare.sh` 2.4b 段在 `CU_CUSTOM` 下拷入构建树。
@@ -123,7 +149,7 @@ logread | grep vhusbd-online          # 看到 download vhusbd success 即就绪
 | 对照产物 | `wifi/mt7916_eeprom_consensus.bin`（逐字节中位数共识版） |
 | 用途 | 作为 `/lib/firmware/mediatek/mt7916_eeprom.bin` 编进固件，或直接写入已刷机机器 |
 
-## 新增的七组插件
+## 新增的十一组插件
 
 | 插件 | 版本 / 来源 | 包 |
 | --- | --- | --- |
@@ -134,6 +160,10 @@ logread | grep vhusbd-online          # 看到 download vhusbd success 即就绪
 | ttyd 网页终端 | `immortalwrt/packages`（`utils/ttyd`）+ `immortalwrt/luci`（`applications/luci-app-ttyd`），`LUCI_DEPENDS` 带 `+ttyd` | `ttyd`、`luci-app-ttyd`、`luci-i18n-ttyd-zh-cn` |
 | Vantage 主题 / 仪表盘 | `anothaDev/luci-theme-vantage.git;v1.4.0`（**tag v1.4.0**，官方 OpenWrt feed，noarch） | `luci-theme-vantage`、`luci-app-vantage`、`luci-i18n-vantage-theme-zh-cn`、`luci-i18n-vantage-zh-cn` |
 | VirtualHere USB Server | 本库自建 GPL 包（在线版，源自 `x-wrt/com.x-wrt`），**不含闭源二进制**，首次启用时从官网下载 `vhusbdarm64` | `vhusbd-online` |
+| WireGuard | `qwe-qaq/ponwrt` 主仓库自带 `wireguard-tools` 与内核 `kmod-wireguard`；`immortalwrt/luci` 的 `luci-proto-wireguard` | `wireguard-tools`、`kmod-wireguard`、`luci-proto-wireguard` |
+| mosdns | `immortalwrt/packages net/mosdns`（5.3.3，Go 编译，GPL-3.0），官方 luci feed 无对应界面，配置走 `/etc/mosdns/config.yaml` | `mosdns` |
+| Lucky | `gdy666/luci-app-lucky.git;main`（3.5.0，MIT，标准 OpenWrt feed），编译期从 `gdy666/lucky` releases 下架构二进制 | `lucky`、`luci-app-lucky` |
+| AdGuard Home | `immortalwrt/packages net/adguardhome`（1.0.2，Go 编译，GPL-3.0）+ `immortalwrt/luci`；2026-12-22 恢复集成 | `adguardhome`、`luci-app-adguardhome` |
 
 > VNT 服务端 `vnts` 是独立的 1.2.12 版本，本定制版**不编入**；客户端严格锁定 1.2.16。
 
@@ -165,7 +195,7 @@ logread | grep vhusbd-online          # 看到 download vhusbd success 即就绪
 
 正式版基线功能全部保留：M-OS R16c 版本标识、MYOS-NEW 与 Argon 主题包（可切换，出厂默认改为 Vantage）、OAF 家长控制、QModem、OpenClash + Mihomo 内核、SmartDNS / UPnP / SQM / udpxy、EIP93 硬件加密、BBR+fq、RPS/RFS/XPS、4 档 CPU 温控守护、`patch-supported-devices.py` 的 sysupgrade 元数据修复等。
 
-差异仅：新增上述七组插件与 `kmod-tun`；PassWall 反向断言豁免；Vantage 设为出厂默认主题；LAN4 改为第二 WAN（双 WAN，见上）；编入 WiFi EEPROM 公版；正式版 5 机型工作流不再自动触发。固件体积会明显增大（xray-core / sing-box / easytier-core 等均为数 MB 级），刷机前请确认闪存余量并自备 TTL 恢复手段。
+差异仅：新增上述十一组插件与 `kmod-tun`；PassWall 反向断言豁免；Vantage 设为出厂默认主题；LAN4 改为第二 WAN（双 WAN，见上）；编入 WiFi EEPROM 公版；正式版 5 机型工作流不再自动触发。固件体积会明显增大（xray-core / sing-box / easytier-core 等均为数 MB 级），刷机前请确认闪存余量并自备 TTL 恢复手段。
 
 ### 体积控制（可选）
 

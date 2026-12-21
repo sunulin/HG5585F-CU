@@ -521,12 +521,12 @@ class ModelConfigTest(unittest.TestCase):
     def test_dead_feed_repos_commented_out(self):
         # 自建 feed 在官方下载站没有在线 apk 仓库，必须把对应
         # CONFIG_FEED_* 设为 m（官方 "Say M to add the feed commented out."），
-        # 否则 distfeeds.list 里 6 行必然 404、apk update 报 wget error 8。
+        # 否则 distfeeds.list 里 8 行必然 404、apk update 报 wget error 8。
         self.assertIn("DEAD_FEEDS=", self.prepare)
         self.assertIn("CONFIG_PER_FEED_REPO", self.prepare)
         self.assertIn('sed -i "s|^${k}=y$|${k}=m|" .config', self.prepare)
         for feed in ("onu", "passwall_luci", "passwall_packages",
-                     "pon_drivers", "qmodem", "video", "vantage"):
+                     "pon_drivers", "qmodem", "video", "vantage", "lucky"):
             self.assertIn(feed, self.prepare)
 
 

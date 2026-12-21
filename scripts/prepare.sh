@@ -167,6 +167,14 @@ src-git vantage https://github.com/anothaDev/luci-theme-vantage.git;v1.4.0
 VF
   grep -q '^src-git vantage .*;v1\.4\.0$' feeds.conf || {
     echo "::error::Vantage feed 写入失败"; exit 1; }
+  # Lucky 3.5.0（gdy666/luci-app-lucky 本身就是标准 OpenWrt feed，
+  # 含 lucky 与 luci-app-lucky 两个包目录；编译期从 gdy666/lucky releases
+  # 下载架构二进制，仓库不内嵌）。无同名包冲突，追加末尾即可。
+  cat >> feeds.conf <<'LF'
+src-git lucky https://github.com/gdy666/luci-app-lucky.git;main
+LF
+  grep -q '^src-git lucky .*;main$' feeds.conf || {
+    echo "::error::Lucky feed 写入失败"; exit 1; }
 fi
 cat feeds.conf
 ./scripts/feeds update -a
@@ -1141,13 +1149,14 @@ make defconfig
 #   commented out."）。官方下载站只发布 base/luci/packages/routing/
 #   telephony 五个 feed 目录，本库 feeds.conf 里的自建 feed 没有在线仓库，
 #   运行时 apk update 会报 "wget: exited with error 8" 与 unavailable；
-#   Vantage feed 同理（其在线仓库走 customfeeds.list 的签名仓库，不走官方站）。
+#   Vantage feed 同理（其在线仓库走 customfeeds.list 的签名仓库，不走官方站），
+#   Lucky feed 同理（只有编译期源码 feed，没有在线 apk 仓库）。
 #   =m 只影响生成的仓库行是否注释，不影响 feed 包参与编译：feeds.mk 里
 #   CONFIG_FEED_* 仅用于 FeedSourcesAppend*，FEEDS_AVAILABLE 与
 #   PACKAGE_SUBDIRS 均不读该符号。
 # ---------------------------------------------------------------
 if grep -q '^CONFIG_PER_FEED_REPO=y$' .config; then
-  DEAD_FEEDS="onu passwall_luci passwall_packages pon_drivers qmodem video vantage"
+  DEAD_FEEDS="onu passwall_luci passwall_packages pon_drivers qmodem video vantage lucky"
   for feed in $DEAD_FEEDS; do
     k="CONFIG_FEED_${feed}"
     if grep -q "^${k}=y$" .config; then
@@ -1340,11 +1349,13 @@ if [[ "$MODEL" == "xg-040g-md" || "$MODEL" == "xg-040g-mf" ]]; then
     exit 1
   fi
 fi
-# 反向校验：网络唤醒（wol）、网络带宽监视器（nlbwmon）、
-# AdGuard Home 均按用户要求不集成，若被依赖残留连带选中则立即失败
-if grep -Eq '^CONFIG_PACKAGE_(luci-app-wol|luci-app-nlbwmon|adguardhome|luci-app-adguardhome|luci-app-hd-idle)=y$' .config; then
-  echo "::error::wol/nlbwmon/adguardhome/hd-idle 不应被选中（用户要求不集成）"
-  grep -E '^CONFIG_PACKAGE_.*(wol|nlbwmon|adguardhome|hd-idle)' .config || true
+# 反向校验：网络唤醒（wol）、网络带宽监视器（nlbwmon）、硬盘休眠
+# 仍按用户要求不集成，若被依赖残留连带选中则立即失败。
+# 注：AdGuard Home 已于 2026-12-22 按用户要求恢复集成（seed 显式 =y），
+# 故从本断言中移除 adguardhome / luci-app-adguardhome 两项。
+if grep -Eq '^CONFIG_PACKAGE_(luci-app-wol|luci-app-nlbwmon|luci-app-hd-idle)=y$' .config; then
+  echo "::error::wol/nlbwmon/hd-idle 不应被选中（用户要求不集成）"
+  grep -E '^CONFIG_PACKAGE_.*(wol|nlbwmon|hd-idle)' .config || true
   exit 1
 fi
 # 语言开关是 HIDDEN 中文包能否被选中的前提，必须存在
