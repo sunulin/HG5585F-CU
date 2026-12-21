@@ -299,6 +299,43 @@ echo "OAF 源码已注入；特征库 887 应用，sha256=$FEATURE_SHA"
 endg
 
 # ---------------------------------------------------------------
+# 2.4b) VirtualHere USB Server 在线版（CU 定制专属）
+#   自建 GPL 包 package/vhusbd-online/：Makefile + init + UCI + 在线下载器。
+#   仓库与固件均不含闭源 vhusbd 二进制（VirtualHere 官方对 GitHub 上
+#   luci-app-virtualhere 发起过覆盖 342 个仓库网络的 DMCA 下架）；
+#   首次启用时 /usr/bin/vhusbd-online 从官网下载 vhusbdarm64 到 /usr/bin。
+#   出厂默认 enabled=0，不下载、不监听 7575、不预置防火墙放行。
+# ---------------------------------------------------------------
+if [ "$CU_CUSTOM" = "1" ]; then
+group "集成 VirtualHere USB Server 在线版"
+VH="vhusbd-online"
+[ -d "$REPO/package/$VH" ] || { echo "::error::仓库缺少 package/$VH"; exit 1; }
+rm -rf "$SRC/package/$VH"
+cp -a "$REPO/package/$VH" "$SRC/package/$VH"
+[ -f "$SRC/package/$VH/Makefile" ] || { echo "::error::vhusbd-online Makefile 未复制"; exit 1; }
+for f in vhusbd.conf vhusbd.config vhusbd.init vhusbd-online.sh; do
+  [ -f "$SRC/package/$VH/files/$f" ] || { echo "::error::vhusbd-online 缺少 files/$f"; exit 1; }
+done
+# 严禁把闭源二进制带进构建树/固件
+if find "$SRC/package/$VH" -type f -size +100k -print -quit | grep -q .; then
+  echo "::error::vhusbd-online 不应内嵌大文件（闭源二进制）"; exit 1
+fi
+grep -q '^PKG_NAME:=vhusbd-online$' "$SRC/package/$VH/Makefile" || {
+  echo "::error::vhusbd-online 包名不符"; exit 1; }
+grep -q 'virtualhere.com/sites/default/files/usbserver/vhusbd\$arch' \
+  "$SRC/package/$VH/files/vhusbd-online.sh" || {
+  echo "::error::vhusbd-online 官网下载地址缺失"; exit 1; }
+grep -q "^	option enabled '0'$" "$SRC/package/$VH/files/vhusbd.config" || {
+  echo "::error::vhusbd-online 出厂默认应为禁用"; exit 1; }
+sh -n "$SRC/package/$VH/files/vhusbd-online.sh" || {
+  echo "::error::vhusbd-online.sh 语法错误"; exit 1; }
+sh -n "$SRC/package/$VH/files/vhusbd.init" || {
+  echo "::error::vhusbd.init 语法错误"; exit 1; }
+echo "VirtualHere 在线版已注入（默认禁用，不含闭源二进制）"
+endg
+fi
+
+# ---------------------------------------------------------------
 # 2.5a) 主题策略（R12）：移植 MYOS-NEW 通用 UI 面板，作为默认主题；
 #       Argon 保留为回退（不删除 feed 包）。MYOS-NEW 的 99-myos-new
 #       uci-defaults 会在首启注册并选中 /luci-static/myos-new。

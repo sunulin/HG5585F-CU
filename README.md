@@ -21,6 +21,28 @@
 | WiFi EEPROM | 公版 `wifi/mt7916_eeprom.bin` 已编入 `/lib/firmware/mediatek/` |
 | 出厂主题 | **Vantage**（`luci-theme-vantage` 1.4.0，深色/浅色/自动；MYOS-NEW、Argon 保留可切） |
 
+## 本次更新（2026-12-21 18:10）：加入 VirtualHere USB Server（仅代码，未生成新固件）
+
+把 **VirtualHere（USB over IP 服务端）** 以「在线版」形式编进 CU 固件：自建 GPL 包 [`package/vhusbd-online/`](package/vhusbd-online/)（`Makefile` + `vhusbd.init` + `vhusbd.config` + 在线下载器），由 `scripts/prepare.sh` 2.4b 段在 `CU_CUSTOM` 下拷入构建树。
+
+| 项 | 值 |
+| --- | --- |
+| 包 | `vhusbd-online`（`PKGARCH:=all`，GPL-2.0-only，源自 `x-wrt/com.x-wrt`，按 APK 固件适配） |
+| 出厂状态 | **默认禁用** `vhusbd.config.enabled=0` —— 不下载、不监听 7575、不预置防火墙放行 |
+| 二进制来源 | 首次启用时 `/usr/bin/vhusbd-online` 从 `virtualhere.com` 下载 `vhusbdarm64`（实测 446312 B / HTTP 200）到 `/usr/bin/vhusbd`（overlay 持久） |
+| 接入四处 | `extra/seed-cu.config` 1 行、工作流 `EXTRA_REQUIRED_PKGS`、`scripts/prepare.sh` 2.4b、[`tests/test_vhusbd_online.py`](tests/test_vhusbd_online.py) 7 项断言 |
+
+**为什么不放二进制**：VirtualHere 服务端 `vhusbd` 是闭源商业软件，官方对 GitHub 上的 `luci-app-virtualhere` 发起过覆盖 **342 个仓库网络**的 DMCA 下架（`github/dmca` 2023–2025 多次记录）。仓库与固件只放 GPL 脚本/配置，把下载留到设备首次启用时，规避版权风险，也不用往固件里塞 446 KB 闭源 blob。
+
+> **本次只更新仓库信息，未生成新固件**：提交带 `[skip ci]`，不会触发编译；要出带 VirtualHere 的新固件，按惯例另行提出。
+
+**启用方法（刷机后在设备上执行）**：
+```sh
+uci set vhusbd.config.enabled='1'; uci commit vhusbd; /etc/init.d/vhusbd restart
+logread | grep vhusbd-online          # 看到 download vhusbd success 即就绪
+```
+服务端默认 TCP **7575**（客户端发现用 UDP 7575）。出厂防火墙保持默认 `REJECT`，**不自动开端口**；局域网使用按需放行，**务必限定端口与来源，不要写 `proto all` 的无条件 ACCEPT**（另一台 LibWrt 机器上就因 `firewall.virtualhere` 写成无条件放行，把 WAN input 整体放开过）。需要密码保护可在 `/etc/vhusbd.conf` 加 `ServerPassword=...`。免费版同一服务器同时只允许连接 1 个 USB 设备。
+
 ## 本次更新（2026-12-20 06:26）：修复自建 feed 在线死链（仅代码，未生成新固件）
 
 现场 30 段路由器跑 `apk update` 时，6 个 `downloads.immortalwrt.org` 源报 `wget: exited with error 8` + `6 unavailable`（rc=6）。实测这 6 个 URL 一律 **404**，正常的 6 个源与 Vantage 签名仓库均 200；官方 `snapshots/packages/aarch64_cortex-a53/` 目录索引与 `feeds.conf` 都只有 `base` / `luci` / `packages` / `routing` / `telephony` 五个 feed，所以是**永久性死链，不是网络或证书问题**。
@@ -101,7 +123,7 @@
 | 对照产物 | `wifi/mt7916_eeprom_consensus.bin`（逐字节中位数共识版） |
 | 用途 | 作为 `/lib/firmware/mediatek/mt7916_eeprom.bin` 编进固件，或直接写入已刷机机器 |
 
-## 新增的六组插件
+## 新增的七组插件
 
 | 插件 | 版本 / 来源 | 包 |
 | --- | --- | --- |
@@ -111,6 +133,7 @@
 | ZeroTier | `immortalwrt/packages` + `immortalwrt/luci` feed（官方包，1.14.x） | `zerotier`、`luci-app-zerotier`、`luci-i18n-zerotier-zh-cn` |
 | ttyd 网页终端 | `immortalwrt/packages`（`utils/ttyd`）+ `immortalwrt/luci`（`applications/luci-app-ttyd`），`LUCI_DEPENDS` 带 `+ttyd` | `ttyd`、`luci-app-ttyd`、`luci-i18n-ttyd-zh-cn` |
 | Vantage 主题 / 仪表盘 | `anothaDev/luci-theme-vantage.git;v1.4.0`（**tag v1.4.0**，官方 OpenWrt feed，noarch） | `luci-theme-vantage`、`luci-app-vantage`、`luci-i18n-vantage-theme-zh-cn`、`luci-i18n-vantage-zh-cn` |
+| VirtualHere USB Server | 本库自建 GPL 包（在线版，源自 `x-wrt/com.x-wrt`），**不含闭源二进制**，首次启用时从官网下载 `vhusbdarm64` | `vhusbd-online` |
 
 > VNT 服务端 `vnts` 是独立的 1.2.12 版本，本定制版**不编入**；客户端严格锁定 1.2.16。
 
@@ -127,6 +150,7 @@
 9. **ttyd 网页终端**：只加 seed 三行与 `EXTRA_REQUIRED_PKGS` 两项，走现有 `immortalwrt/packages` + `immortalwrt/luci` feed；`luci-app-ttyd` 的 `LUCI_DEPENDS` 自动带 `ttyd`，中文界面由 `CONFIG_LUCI_LANG_zh_Hans=y` 带出。
 10. **Vantage feed 与出厂主题**（`scripts/prepare.sh` feed 段 + 3.0.1b）：`CU_CUSTOM` 分支追加 pin `v1.4.0` 的 `src-git vantage`；静态 `/etc/config/luci` 直接写终态（`mediaurlbase` + `themes.Vantage`），不走 uci-defaults，规避官方警告的字母序抢占；seed 4 行与 `EXTRA_REQUIRED_PKGS` 同步。
 11. **自建 feed 在线死链**（`scripts/prepare.sh` 6.1）：`make defconfig` 后把 7 个自建 feed 的 `CONFIG_FEED_*` 置 `m`，用官方 tristate 机制让 `distfeeds.list` 自动注释掉没有在线仓库的行，消除 `apk update` 的 `wget error 8`；不影响 feed 包编译。
+12. **VirtualHere 在线版**（`scripts/prepare.sh` 2.4b）：`CU_CUSTOM` 专属，`package/vhusbd-online` 拷入构建树，校验「无 >100 KB 大文件 / 官网下载地址 / 默认禁用 / 两个脚本 `sh -n`」；`DEPENDS:=+curl +coreutils-timeout`（固件 world 已含），下载器优先 `curl -kfsSL`（APK 固件的 `wget` 是 uclient-fetch，不支持 `--no-check-certificate`），`aarch64→arm64` 映射，下载后校验 >100 KB 防错误页。出厂禁用故不影响防火墙与开机耗时。
 
 ## 如何构建
 
@@ -141,7 +165,7 @@
 
 正式版基线功能全部保留：M-OS R16c 版本标识、MYOS-NEW 与 Argon 主题包（可切换，出厂默认改为 Vantage）、OAF 家长控制、QModem、OpenClash + Mihomo 内核、SmartDNS / UPnP / SQM / udpxy、EIP93 硬件加密、BBR+fq、RPS/RFS/XPS、4 档 CPU 温控守护、`patch-supported-devices.py` 的 sysupgrade 元数据修复等。
 
-差异仅：新增上述六组插件与 `kmod-tun`；PassWall 反向断言豁免；Vantage 设为出厂默认主题；LAN4 改为第二 WAN（双 WAN，见上）；编入 WiFi EEPROM 公版；正式版 5 机型工作流不再自动触发。固件体积会明显增大（xray-core / sing-box / easytier-core 等均为数 MB 级），刷机前请确认闪存余量并自备 TTL 恢复手段。
+差异仅：新增上述七组插件与 `kmod-tun`；PassWall 反向断言豁免；Vantage 设为出厂默认主题；LAN4 改为第二 WAN（双 WAN，见上）；编入 WiFi EEPROM 公版；正式版 5 机型工作流不再自动触发。固件体积会明显增大（xray-core / sing-box / easytier-core 等均为数 MB 级），刷机前请确认闪存余量并自备 TTL 恢复手段。
 
 ### 体积控制（可选）
 
