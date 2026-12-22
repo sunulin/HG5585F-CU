@@ -255,6 +255,60 @@ endg
 fi
 
 # ---------------------------------------------------------------
+# 2.2) CU 定制：luci-app-tailscale（asvow，luci2 图形界面）
+#   - 官方 immortalwrt/luci 无此包。第三方 asvow/luci-app-tailscale 的仓库
+#     根目录就是包目录（Makefile 在根），不是 feeds.conf 的 src-git 结构：
+#     若强行写成 src-git，feeds update 的 include/scan.mk 会把 <feed>/Makefile
+#     按 feed 名扫描成一个包，与 immortalwrt/packages 的 net/tailscale 撞名，
+#     且 feeds install 只认 <feed>/<pkg>/Makefile。故按上游 README 的构建说明
+#     clone 到 package/luci-app-tailscale（与 2.1 段 VNT/EasyTier 同一注入方式），
+#     效果等同于「加 feed」，但不会污染 feeds.conf 与 DEAD_FEEDS 清单。
+#   - 上游 README 第 1 步要求：先删掉 net/tailscale Makefile 自带的
+#     /etc/init.d/tailscale 与 /etc/config/tailscale 安装项（含 conffiles 声明），
+#     改用 luci-app 的 root/ 下同名文件，否则 APK/IPK 打包时两包文件冲突。
+# ---------------------------------------------------------------
+if [ "$CU_CUSTOM" = "1" ]; then
+group "集成 luci-app-tailscale（CU 定制版）"
+TSL_TAG="v1.2.6"
+TSL_SHA="534eb3f3acba24dac4e6fee9fa33049b004ef121"
+rm -rf /tmp/luci-app-tailscale-src
+git clone --depth 1 --branch "$TSL_TAG" \
+  https://github.com/asvow/luci-app-tailscale.git /tmp/luci-app-tailscale-src || {
+  echo "::error::asvow/luci-app-tailscale tag ${TSL_TAG} 克隆失败"; exit 1; }
+[ "$(git -C /tmp/luci-app-tailscale-src rev-parse HEAD)" = "$TSL_SHA" ] || {
+  echo "::error::luci-app-tailscale tag ${TSL_TAG} 内容已变化，请核对后更新 pin"; exit 1; }
+[ -f /tmp/luci-app-tailscale-src/Makefile ] || {
+  echo "::error::luci-app-tailscale 源码缺少根 Makefile"; exit 1; }
+rm -rf "$SRC/package/luci-app-tailscale"
+cp -a /tmp/luci-app-tailscale-src "$SRC/package/luci-app-tailscale"
+rm -rf "$SRC/package/luci-app-tailscale/.git"
+grep -q "^LUCI_DEPENDS:=+tailscale$" "$SRC/package/luci-app-tailscale/Makefile" || {
+  echo "::error::luci-app-tailscale 依赖声明变化，请核对"; exit 1; }
+# 让位：net/tailscale 不再安装自带的 init.d / config，由 luci-app 提供
+TSMK="$SRC/feeds/packages/net/tailscale/Makefile"
+[ -f "$TSMK" ] || { echo "::error::找不到 immortalwrt net/tailscale Makefile"; exit 1; }
+python3 - "$TSMK" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+lines = p.read_text().splitlines(True)
+drop = [l for l in lines if "/etc/init.d/tailscale" in l or "/etc/config/tailscale" in l]
+# 预期 3 行：conffiles 声明、init.d 安装、config 安装
+if len(drop) != 3:
+    sys.exit("预期剔除 3 行 init.d/config 冲突项，实际 %d 行，拒绝盲目 patch" % len(drop))
+p.write_text("".join(l for l in lines if l not in drop))
+PY
+[ $? -eq 0 ] || { echo "::error::net/tailscale init.d/config 冲突项清理失败"; exit 1; }
+! grep -q "/etc/init.d/tailscale" "$TSMK" || { echo "::error::init.d 冲突项仍在"; exit 1; }
+! grep -q "/etc/config/tailscale" "$TSMK" || { echo "::error::config 冲突项仍在"; exit 1; }
+[ -f "$SRC/package/luci-app-tailscale/root/etc/init.d/tailscale" ] && \
+[ -f "$SRC/package/luci-app-tailscale/root/etc/config/tailscale" ] || {
+  echo "::error::luci-app-tailscale 缺少替代的 init.d/config"; exit 1; }
+echo "luci-app-tailscale ${TSL_TAG} 已注入，net/tailscale 自带 init.d/config 已让位"
+rm -rf /tmp/luci-app-tailscale-src
+endg
+fi
+
+# ---------------------------------------------------------------
 # 2.4) OAF：把应用端源码和独立特征库复制进构建树
 #   - package/OpenAppFilter：appfilter / luci-app-oaf / kmod-oaf
 #   - package/oaf-feature：独立 feature.bin（不塞进 appfilter 包）

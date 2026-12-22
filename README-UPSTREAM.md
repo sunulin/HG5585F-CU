@@ -40,8 +40,9 @@
 - 网络唤醒（WOL）、网络带宽监视器（nlbwmon）
 
 > 2026-12-22 起，本清单有两项按用户新指令恢复集成，不再属于「移除」项：
-> **Tailscale**（`immortalwrt/packages net/tailscale` 1.106.4，仅主包）与
-> **AdGuard Home**。相应反向断言已解除，改由 CU seed 与 `EXTRA_REQUIRED_PKGS` 正向校验。
+> **Tailscale**（`immortalwrt/packages net/tailscale` 1.106.4 主包 + 第三方
+> `luci-app-tailscale` v1.2.6 的 LuCI 界面）与 **AdGuard Home**。相应反向断言已解除，
+> 改由 CU seed 与 `EXTRA_REQUIRED_PKGS` 正向校验。
 
 构建脚本里有反向断言：上面这些包一旦被依赖残留带入 `CONFIG_PACKAGE_*=y`，构建直接失败，不会悄悄进固件。
 

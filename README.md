@@ -21,6 +21,28 @@
 | WiFi EEPROM | 公版 `wifi/mt7916_eeprom.bin` 已编入 `/lib/firmware/mediatek/` |
 | 出厂主题 | **Vantage**（`luci-theme-vantage` 1.4.0，深色/浅色/自动；MYOS-NEW、Argon 保留可切） |
 
+## 本次更新（2026-12-22 22:20）：补上 luci-app-tailscale 图形界面（仅代码）
+
+**结论**：`luci-app-tailscale` 已接入，但**不是**往 `feeds.conf` 里写一条 `src-git`。
+第三方 [`asvow/luci-app-tailscale`](https://github.com/asvow/luci-app-tailscale) 的仓库
+**根目录就是包目录**（Makefile 在根），不是标准 feed 结构；硬加 `src-git` 会让
+`feeds update` 的 `include/scan.mk` 按 feed 名把它扫成一个同名包，与
+`immortalwrt/packages` 的 `net/tailscale` 撞名，且 `feeds install -a` 只认
+`<feed>/<pkg>/Makefile`。所以按上游 README 的官方构建说明，把 v1.2.6 固定版本
+clone 进 `package/luci-app-tailscale`（与 VNT/EasyTier 同一注入方式），效果等同于「加 feed」，
+又不污染 `feeds.conf` 和 `DEAD_FEEDS` 死链清单。
+
+| 项 | 值 |
+| --- | --- |
+| 包 | `luci-app-tailscale` **v1.2.6**（pin 到 `534eb3f`，luci2 / JS 界面，GPL-3.0-only） |
+| 依赖 | `+tailscale`（主包已在 seed 中选中）、`include $(TOPDIR)/feeds/luci/luci.mk` |
+| 冲突处理 | 上游要求先删 `net/tailscale/Makefile` 里自带的 `/etc/init.d/tailscale`、`/etc/config/tailscale` 安装项（含 conffiles 共 3 行），改由 luci-app 的 `root/` 提供；脚本精确校验 3 行后才动手，数量不符直接失败，不盲目 patch |
+| 改动 | `prepare.sh` 新增 2.2 段注入与冲突让位；`extra/seed-cu.config` 加 `CONFIG_PACKAGE_luci-app-tailscale=y`；工作流 `EXTRA_REQUIRED_PKGS` 加校验；`tests/test_tailscale.py` 扩到 7 项断言；两份 README 同步 |
+
+刷机后 LuCI 菜单在 **服务 → Tailscale**（也可继续用 `tailscale up` 命令行）。
+**注意**：当前正在跑的编译 run `51079059327` checkout 的是 `19d8e10`，**不含本次改动**；
+按约定没有取消它、也没有自动触发新编译，需要带界面的固件时另行提出再跑一次。
+
 ## 本次更新（2026-12-22 21:55）：恢复集成 Tailscale，并立即重新编译
 
 **结论**：Tailscale 从建库首个 commit（`9525c2a`）起就在「按需求移除（不回滚）」清单里，
@@ -38,7 +60,7 @@
 
 刷机后启用：`tailscale up`（按需加 `--advertise-routes=` 等），登录账号后到 Tailscale 管理页授权。
 与 VNT / EasyTier / ZeroTier / WireGuard 四套组网并存，注意别让路由与网段互相打架。
-若想要 LuCI 图形菜单，需另引第三方 `luci-app-tailscale` feed，可另行提出。
+LuCI 图形菜单已按后续指令接入（见上一节），不再需要另行提出。
 
 ## 本次更新（2026-12-22 13:20）：修复首版编译失败（PassWall feed Rust 机制回退，仅代码）
 
