@@ -344,6 +344,63 @@ endg
 fi
 
 # ---------------------------------------------------------------
+# 2.4c) PassWall feed 的 Rust 包机制回退（CU 定制专属，2026-12-22）
+#   openwrt-passwall-packages 提交 c64fa3fe（"Ensure compatibility with
+#   upstream Rust settings", 2026-12-21）把 shadowsocks-rust 从
+#     immortalwrt: feeds/packages/lang/rust/rust-package.mk
+#       （cargo 在线拉 crates，CARGO_HOME=dl/cargo）
+#   切到本固件（OpenWrt main，有 include/rust-package.mk）的
+#     include/rust-package.mk
+#       （强制 --offline；要求源码自带 vendor/ + .cargo/config.toml，
+#        vendor tarball 由 DownloadMethod/cargo-vendor-* 现场生成）
+#   但该包 Makefile 仍用上游 codeload 源码 tarball（不含 vendor/），
+#   于是 cargo --offline --locked 报
+#     error: no matching package named `aes` found
+#   → package_compile Error 2 → world Error 2（run 50927553991 失败）。
+#   这里只把该包 include 回退到 immortalwrt 旧 rust-package.mk 并补
+#   rust/host 构建依赖，与 2026-12-19 成功编译完全一致；
+#   不动 feed 版本（sing-box 等更新照常保留），不影响其他 Rust 包。
+# ---------------------------------------------------------------
+if [ "$CU_CUSTOM" = "1" ]; then
+group "回退 PassWall feed 的 shadowsocks-rust Rust 机制"
+SS="$SRC/feeds/passwall_packages/shadowsocks-rust/Makefile"
+[ -f "$SS" ] || { echo "::error::找不到 $SS"; exit 1; }
+[ -f "$SRC/feeds/packages/lang/rust/rust-package.mk" ] || {
+  echo "::error::immortalwrt 旧 rust-package.mk 不存在（packages feed 未安装）"; exit 1; }
+python3 - "$SS" <<'PY'
+import re
+import sys
+p = sys.argv[1]
+s = open(p, encoding="utf-8").read()
+old_inc = "include $(RUST_MK_DIR)/rust-package.mk"
+new_inc = "include $(TOPDIR)/feeds/packages/lang/rust/rust-package.mk"
+if old_inc not in s and new_inc in s:
+    print("已回退，跳过")
+    sys.exit(0)
+if old_inc not in s:
+    print("feed 未使用新版 rust-package.mk，跳过（可能上游已修复）")
+    sys.exit(0)
+s = s.replace(old_inc, new_inc, 1)
+# 只认顶层的 PKG_BUILD_DEPENDS；c64fa3fe 把 rust/host 缩进进了 else 分支，
+# 在本固件（include/rust-package.mk 存在）上不会生效，需显式补回顶层。
+if not re.search(r'^PKG_BUILD_DEPENDS', s, re.M):
+    s = s.replace("PKG_BUILD_PARALLEL:=1\n",
+                  "PKG_BUILD_PARALLEL:=1\nPKG_BUILD_DEPENDS+=rust/host\n", 1)
+open(p, "w", encoding="utf-8").write(s)
+print("已回退到 immortalwrt rust-package.mk（cargo 在线拉 crates）")
+PY
+grep -qF 'include $(TOPDIR)/feeds/packages/lang/rust/rust-package.mk' "$SS" || {
+  echo "::error::shadowsocks-rust 未回退到旧 rust-package.mk"; exit 1; }
+grep -q '^PKG_BUILD_DEPENDS+=rust/host' "$SS" || {
+  echo "::error::shadowsocks-rust 缺少顶层 rust/host 构建依赖"; exit 1; }
+if grep -qF 'include $(RUST_MK_DIR)/rust-package.mk' "$SS"; then
+  echo "::error::shadowsocks-rust 仍引用新版 rust-package.mk"; exit 1
+fi
+echo "shadowsocks-rust 已回退旧 Rust 机制（幂等，仅此一包）"
+endg
+fi
+
+# ---------------------------------------------------------------
 # 2.5a) 主题策略（R12）：移植 MYOS-NEW 通用 UI 面板，作为默认主题；
 #       Argon 保留为回退（不删除 feed 包）。MYOS-NEW 的 99-myos-new
 #       uci-defaults 会在首启注册并选中 /luci-static/myos-new。

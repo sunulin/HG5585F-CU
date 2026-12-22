@@ -21,6 +21,25 @@
 | WiFi EEPROM | 公版 `wifi/mt7916_eeprom.bin` 已编入 `/lib/firmware/mediatek/` |
 | 出厂主题 | **Vantage**（`luci-theme-vantage` 1.4.0，深色/浅色/自动；MYOS-NEW、Argon 保留可切） |
 
+## 本次更新（2026-12-22 13:20）：修复首版编译失败（PassWall feed Rust 机制回退，仅代码）
+
+带 VirtualHere 的首版编译 run `50927553991` 在「下载并编译」步骤失败，唯一致命错误：
+
+```
+error: no matching package named `aes` found
+make[3]: *** [.../shadowsocks-rust-1.25.0/.built] Error 101
+ERROR: package/feeds/passwall_packages/shadowsocks-rust failed to build.
+→ package_compile Error 2 → world Error 2
+```
+
+**根因**：`Openwrt-Passwall/openwrt-passwall-packages` 的 `c64fa3fe`（"Ensure compatibility with upstream Rust settings", 2026-12-21）把 `shadowsocks-rust` 从 immortalwrt 的 `feeds/packages/lang/rust/rust-package.mk`（cargo 在线拉 crates，`CARGO_HOME=dl/cargo`）切到本固件（OpenWrt main）自带的 `include/rust-package.mk` —— 后者强制 `--offline`，要求源码自带 `vendor/` + `.cargo/config.toml`（vendor tarball 由 `DownloadMethod/cargo-vendor-*` 现场生成）。但该包 Makefile 仍用上游 codeload 源码 tarball（不含 `vendor/`），离线模式下自然找不到 `aes` crate。对照 12-19 成功编译日志：那次命令无 `--offline`、`CARGO_HOME=dl/cargo`，正是旧机制。
+
+**修复**（`scripts/prepare.sh` 2.4c，仅 `CU_CUSTOM=1`）：
+- `feeds install -a` 之后只把 `feeds/passwall_packages/shadowsocks-rust/Makefile` 的 include 回退到 immortalwrt 旧 `rust-package.mk`，并在**顶层**补 `PKG_BUILD_DEPENDS+=rust/host`（`c64fa3fe` 把它缩进进了 `else` 分支，本固件上不生效）；与成功编译完全一致。
+- **不动 feed 版本**（sing-box 等更新照常保留）、不影响其他 Rust 包（airoha-pon-daemons / airoha-ponctl 仍走新版机制）、不引入闭源 vendor 二进制。
+- 幂等：feed 已回退或上游修复则跳过；带 5 项校验（旧 mk 存在 / include 回退 / 顶层依赖 / 无残留新版 include）。
+- `bash -n` 通过；新增 `tests/test_passwall_rust_fallback.py` 7 项断言；回归测试 62 项全过。
+
 ## 本次更新（2026-12-22 07:50）：按清单盘点并补齐 4 组插件（仅代码，未生成新固件）
 
 用户给出 12 项清单要求「原来有就有没有增加下」，逐项核对 seed、工作流关键包校验与最新固件 `apk installed` 385 包：
