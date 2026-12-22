@@ -1393,12 +1393,9 @@ if grep -Eq "$PASSWALL_DENY_RE" .config; then
   grep -E '^CONFIG_PACKAGE_.*(passwall|xray|sing-box|accesscontrol|wechatpush|serverchan)' .config || true
   exit 1
 fi
-# 反向校验：Tailscale 不集成（ddnsto 也已按用户要求移除），若依赖残留被连带选中则立即失败
-if grep -Eq '^CONFIG_PACKAGE_(tailscale|luci-app-tailscale)=y$' .config; then
-  echo "::error::tailscale 不应被选中（用户要求不集成远程访问类插件）"
-  grep -E '^CONFIG_PACKAGE_.*tailscale' .config || true
-  exit 1
-fi
+# 2026-12-22 按用户要求恢复集成 Tailscale（immortalwrt/packages net/tailscale 1.106.4）。
+# 原「远程访问类插件不集成」反向断言已解除；改由 seed 的 CONFIG_PACKAGE_tailscale=y
+# 与工作流 EXTRA_REQUIRED_PKGS 正向校验保证编入。ddnsto 仍按原约定移除。
 if [[ "$MODEL" == "xg-040g-md" || "$MODEL" == "xg-040g-mf" ]]; then
   if grep -Eq '^CONFIG_PACKAGE_(kmod-mt7915e|kmod-mt7916-firmware|airoha-en7581-mt7916-npu-firmware|wpad-openssl)=y$' .config; then
     echo "::error::MD/MF 不应编入 MT7916 WiFi / WED / NPU 加速包"

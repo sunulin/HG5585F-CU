@@ -21,6 +21,25 @@
 | WiFi EEPROM | 公版 `wifi/mt7916_eeprom.bin` 已编入 `/lib/firmware/mediatek/` |
 | 出厂主题 | **Vantage**（`luci-theme-vantage` 1.4.0，深色/浅色/自动；MYOS-NEW、Argon 保留可切） |
 
+## 本次更新（2026-12-22 21:55）：恢复集成 Tailscale，并立即重新编译
+
+**结论**：Tailscale 从建库首个 commit（`9525c2a`）起就在「按需求移除（不回滚）」清单里，
+`prepare.sh` 还有一条反向断言：一旦 `.config` 出现 `CONFIG_PACKAGE_tailscale=y`
+或 `luci-app-tailscale=y` 就 `exit 1`。所以此前所有固件（含刚出的 12-22 版）都不含它，
+**不是漏编**。本次按新指令解除断言、加入主包，并立即触发一次全量编译。
+
+| 项 | 值 |
+| --- | --- |
+| 包 | `tailscale` **1.106.4**（Go 编译，BSD-3-Clause） |
+| 来源 | `immortalwrt/packages` feed 的 `net/tailscale`，**无需新增 feed** |
+| 依赖 | `+ca-bundle +kmod-tun`（固件本就具备） |
+| LuCI | 官方 `immortalwrt/luci` **无** `luci-app-tailscale`，只装本体，用 `tailscale up` 配置 |
+| 改动 | `prepare.sh` 解除反向断言；`extra/seed-cu.config` 加 `CONFIG_PACKAGE_tailscale=y`；工作流 `EXTRA_REQUIRED_PKGS` 加 `tailscale`；`README-UPSTREAM.md` 同步；`tests/test_tailscale.py` 5 项断言 |
+
+刷机后启用：`tailscale up`（按需加 `--advertise-routes=` 等），登录账号后到 Tailscale 管理页授权。
+与 VNT / EasyTier / ZeroTier / WireGuard 四套组网并存，注意别让路由与网段互相打架。
+若想要 LuCI 图形菜单，需另引第三方 `luci-app-tailscale` feed，可另行提出。
+
 ## 本次更新（2026-12-22 13:20）：修复首版编译失败（PassWall feed Rust 机制回退，仅代码）
 
 带 VirtualHere 的首版编译 run `50927553991` 在「下载并编译」步骤失败，唯一致命错误：
