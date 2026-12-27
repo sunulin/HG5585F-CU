@@ -59,6 +59,23 @@ VNT / EasyTier / ZeroTier / WireGuard、Lucky、VirtualHere 等用户明确要�
 
 > **本次只更新仓库信息，未生成新固件**：提交带 `[skip ci]`。要出瘦身版固件需另行触发编译。
 
+### 同批附带（2026-12-27 14:20）：出厂无线默认值
+
+CU 定制版出厂无线由首启脚本 **`/etc/uci-defaults/99-wifi`** 生成（`scripts/prepare.sh` 3.3 段注入），
+原默认是机型名 `HG5585F-CU` + 密码 `88888888`（`psk2`，2.4G/5G 两个 radio 同名）。
+按用户要求，仅 `hg5585f-cu` 改为 **SSID `Hg100`**、**密码 `1%2-3+4×5`**；
+其余机型保持「机型名大写 + 八个 8」，不影响正式版 5 机型。
+
+密码含 `%`、`+` 与 **U+00D7 乘号 `×`**（不是字母 x，UTF-8 两字节 `c3 97`），
+9 个码点 / 10 字节，符合 WPA2 PSK 长度要求。为避免 sed 替换串或 shell 把
+这些字符误解释，注入改用 Python 字面替换 `__SSID__` / `__WIFI_KEY__` 占位符，
+落地后用 `grep -qF` 校验；运行时 `uci -q set "wireless.$s.key=$WIFI_KEY"` 在双引号内
+按字面量展开。由 `tests/test_wifi_defaults.py` 守住。
+
+> 两点注意：① 该密码会**明文出现在公开仓库的 `scripts/prepare.sh` 里**（原来八个 8 也是明文），
+> 刷过此固件的设备请自行评估暴露风险；② 客户端输入 `×` 时容易误输成 `x` / `*`，
+> 连不上时先核对输入法给出的确实是 U+00D7。
+
 ## 本次更新（2026-12-22 22:20）：补上 luci-app-tailscale 图形界面（仅代码）
 
 **结论**：`luci-app-tailscale` 已接入，但**不是**往 `feeds.conf` 里写一条 `src-git`。

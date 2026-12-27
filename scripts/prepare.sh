@@ -1070,12 +1070,23 @@ SHADOW
 
 # 3.3 WiFi：hg5585f 系列与 HM2004-DU，SSID 以机型命名(HG5585F-CT / HM2004-DU ...)，密码八个 8
 #     不是 hg5585f/hm2004 的机型(如 xg-040g 系列)则跳过
+#     2026-12-27 CU 定制版按用户要求改为 SSID 'Hg100' / 密码 '1%2-3+4×5'：
+#     仅 hg5585f-cu 生效，其余机型保持原「机型名 + 八个 8」，不影响正式版 5 机型。
+#     密码含 %、+ 与 U+00D7 乘号（UTF-8 两字节），故用 Python 字面替换占位符，
+#     不走 sed（避免替换串里的元字符被误解释），落地后再逐项校验。
 case "$MODEL" in
   hg5585f-*|h3c_hm2004-du)
-    SSID="$(printf '%s' "$MODEL" | sed 's/^h3c_hm2004-du$/HM2004-DU/' | tr '[:lower:]' '[:upper:]')"
+    if [ "$MODEL" = "hg5585f-cu" ]; then
+      SSID='Hg100'
+      WIFI_KEY='1%2-3+4×5'
+    else
+      SSID="$(printf '%s' "$MODEL" | sed 's/^h3c_hm2004-du$/HM2004-DU/' | tr '[:lower:]' '[:upper:]')"
+      WIFI_KEY='88888888'
+    fi
 cat > "$OVL/etc/uci-defaults/99-wifi" <<'WIFI'
 #!/bin/sh
 SSID='__SSID__'
+WIFI_KEY='__WIFI_KEY__'
 [ -s /etc/config/wireless ] || wifi config >/dev/null 2>&1
 # 监管域固定 CN（默认 00/US 会让 5G 高信道不可用、EIRP 受限），并解除 radio 禁用
 for d in $(uci -q show wireless | sed -n 's/^wireless\.\([^.=]*\)=wifi-device/\1/p'); do
@@ -1085,7 +1096,7 @@ done
 for s in $(uci -q show wireless | sed -n 's/^wireless\.\([^.=]*\)=wifi-iface/\1/p'); do
   uci -q set "wireless.$s.ssid=$SSID"
   uci -q set "wireless.$s.encryption=psk2"
-  uci -q set "wireless.$s.key=88888888"
+  uci -q set "wireless.$s.key=$WIFI_KEY"
   uci -q delete "wireless.$s.disabled"
 done
 if ! uci -q show wireless | grep -q '=wifi-iface'; then
@@ -1099,13 +1110,28 @@ config wifi-iface 'default_radio0'
   option mode 'ap'
   option ssid '__SSID__'
   option encryption 'psk2'
-  option key '88888888'
+  option key '__WIFI_KEY__'
 UCIWIFI
 fi
 uci -q commit wireless
 exit 0
 WIFI
-    sed -i "s/__SSID__/${SSID}/g" "$OVL/etc/uci-defaults/99-wifi"
+    python3 - "$OVL/etc/uci-defaults/99-wifi" "$SSID" "$WIFI_KEY" <<'PY'
+import pathlib, sys
+
+p = pathlib.Path(sys.argv[1])
+ssid, key = sys.argv[2], sys.argv[3]
+s = p.read_text(encoding="utf-8")
+assert "__SSID__" in s and "__WIFI_KEY__" in s, "占位符缺失"
+s = s.replace("__SSID__", ssid).replace("__WIFI_KEY__", key)
+assert "__SSID__" not in s and "__WIFI_KEY__" not in s, "占位符未替换干净"
+p.write_text(s, encoding="utf-8")
+PY
+    grep -q "^SSID='${SSID}'$" "$OVL/etc/uci-defaults/99-wifi" || {
+      echo "::error::99-wifi SSID 落地校验失败"; exit 1; }
+    grep -qF "WIFI_KEY='${WIFI_KEY}'" "$OVL/etc/uci-defaults/99-wifi" || {
+      echo "::error::99-wifi 无线密码落地校验失败"; exit 1; }
+    echo "99-wifi 出厂无线：SSID=${SSID} / 密码已按机型落地"
     ;;
 esac
 # 3.4 默认简体中文 + 默认主题 Argon —— 已由 3.0.1 静态配置文件化
