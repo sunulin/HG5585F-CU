@@ -98,6 +98,34 @@ CU 定制版出厂无线由首启脚本 **`/etc/uci-defaults/99-wifi`** 生成�
 改由 `workflow_dispatch` 手动触发唯一一次全量编译，出厂同时带上瘦身版与
 SSID `Hg100` / 密码 `1%2-3+4×5` 的新无线默认值。
 
+### 编译 run `52071354659` 失败后的第三次 Rust 修复（2026-12-27 15:40）
+
+该 run 的回归测试与 `prepare.sh` 都通过（说明瘦身、新无线、v2ray-plugin
+守卫、2.4c 的 `CARGO_PKG_ARGS` 覆盖均已生效），在 step 10「下载并编译」
+跑了约 45 分钟后失败于：
+
+```
+.../staging_dir/target-aarch64_cortex-a53_musl/host/bin/cargo: No such file or directory
+make[3]: *** [Makefile:64: .../shadowsocks-rust-1.25.0/.built] Error 127
+```
+
+根因链：`immortalwrt/packages` 删除 `lang/rust/` 后，packages feed 不再有
+`rust/host`；主树 `tools/Makefile` 只在 `CONFIG_USE_RUST_TOOLCHAIN=y` 时才把
+`tools/rust` 加入工具列表，而该符号由 `toolchain/Config.in` 的
+`default y if USE_RUST_BUILD || USE_RUST_PREBUILT || USE_RUST_HOST` 推出，
+`USE_RUST_PREBUILT` 又只在 `EXPERIMENTAL` 下默认 y。本机 `.config` 没开
+`EXPERIMENTAL`，于是 choice 落到 `RUST_TOOLCHAIN_NONE`（说明里写「用 packages
+feed 的 rust/host」），而 feed 已无此包 → cargo 从未被构建。
+
+修复（`scripts/prepare.sh` 的 `.config` 生成块 + defconfig 后校验）：
+显式写入 `CONFIG_USE_RUST_PREBUILT=y` 与 `CONFIG_USE_RUST_TOOLCHAIN=y`，
+由 `tools/rust` 下载 rustc / cargo / rust-src / llvm-tools 预编译包，
+`libstd-rust` 从源码构建目标架构 rust-std；同时显式关闭
+`KERNEL_RUST` / `BUILD_BINDGEN` / `USE_CBINDGEN` / `USE_CORROSION` /
+`RUST_PREFER_DYNAMIC` 这些 `depends on USE_RUST_TOOLCHAIN && default y`
+的连带项，避免额外编译 LLVM BPF、bindgen、cbindgen、corrosion。
+由 `tests/test_rust_toolchain.py` 守住。
+
 ## 本次更新（2026-12-22 22:20）：补上 luci-app-tailscale 图形界面（仅代码）
 
 **结论**：`luci-app-tailscale` 已接入，但**不是**往 `feeds.conf` 里写一条 `src-git`。

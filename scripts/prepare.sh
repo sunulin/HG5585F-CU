@@ -1272,6 +1272,23 @@ grep -q 'bool "Use ccache"$' config/Config-devel.in || {
   # 更大的 xz 压缩块对 Go 静态二进制为主的 rootfs 压缩比更好，
   # 预计再省 3~8%，且不改变功能；运行时每块解压内存约 1 MiB，469 MB 内存无压力。
   echo "CONFIG_TARGET_SQUASHFS_BLOCK_SIZE=1024"
+  # Rust 工具链（2026-12-27 第三次修复）：immortalwrt/packages 上游删除
+  # lang/rust/ 后，packages feed 不再提供 rust/host；passwall feed 的
+  # shadowsocks-rust 改走主树 include/rust-package.mk，但未启用
+  # USE_RUST_TOOLCHAIN 时 tools/rust 不构建，cargo 缺失导致
+  # `.../host/bin/cargo: No such file or directory` / Error 127
+  # （run 52071354659）。这里显式启用预编译 Rust 工具链：
+  # tools/rust 下载 rustc/cargo/rust-src/llvm-tools，libstd-rust 从源码
+  # 构建目标架构 rust-std，cargo 落在 staging_dir/host/bin/cargo。
+  # 同时关掉几个 depends on USE_RUST_TOOLCHAIN 且 default y 的连带项，
+  # 否则会额外编 LLVM BPF / bindgen / cbindgen / corrosion，白增数小时。
+  echo "CONFIG_USE_RUST_PREBUILT=y"
+  echo "CONFIG_USE_RUST_TOOLCHAIN=y"
+  echo "# CONFIG_KERNEL_RUST is not set"
+  echo "# CONFIG_BUILD_BINDGEN is not set"
+  echo "# CONFIG_USE_CBINDGEN is not set"
+  echo "# CONFIG_USE_CORROSION is not set"
+  echo "# CONFIG_RUST_PREFER_DYNAMIC is not set"
   cat "$SEED"
   echo "CONFIG_TARGET_airoha_${SUBTARGET}_DEVICE_${PROFILE}=y"
 } > .config
@@ -1315,6 +1332,23 @@ grep -q '^# CONFIG_PACKAGE_luci-app-passwall_INCLUDE_V2ray_Plugin is not set$' .
   exit 1
 }
 echo "体积控制：PassWall v2ray-plugin 已关闭（约省 4.64 MiB 压缩后）"
+
+# Rust 工具链校验：defconfig 若把 USE_RUST_TOOLCHAIN / USE_RUST_PREBUILT 重置，
+# tools/rust 不会构建，shadowsocks-rust 会再次因 cargo 缺失报 Error 127。
+grep -q '^CONFIG_USE_RUST_TOOLCHAIN=y$' .config || {
+  echo "::error::Rust 工具链开关被 defconfig 重置，cargo 将缺失"
+  grep -n "USE_RUST\|RUST_TOOLCHAIN" .config || true
+  exit 1
+}
+grep -q '^CONFIG_USE_RUST_PREBUILT=y$' .config || {
+  echo "::error::预编译 Rust 工具链开关被 defconfig 重置"
+  exit 1
+}
+grep -q '^# CONFIG_BUILD_BINDGEN is not set$' .config || {
+  echo "::error::BUILD_BINDGEN 未被关闭，会连带编译 LLVM BPF / bindgen"
+  exit 1
+}
+echo "Rust 工具链：预编译 rustc/cargo 已启用（LLVM/bindgen 连带项已关闭）"
 
 # ---------------------------------------------------------------
 # 6.1) 自建 feed 没有在线 apk 仓库：注释掉 distfeeds.list 里的死链行
