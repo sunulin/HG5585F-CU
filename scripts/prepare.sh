@@ -1305,6 +1305,17 @@ grep -q '^CONFIG_TARGET_SQUASHFS_BLOCK_SIZE=1024$' .config || {
 }
 echo "体积控制：squashfs 块大小 1024 KiB 已生效"
 
+# 体积控制第二阶段：luci-app-passwall 的 INCLUDE_V2ray_Plugin 在 aarch64 下
+# default y 且 select PACKAGE_v2ray-plugin，seed 用 "is not set" 显式关闭。
+# 若 defconfig 把它重置回 y，固件会多出约 4.64 MiB（压缩后），可能再次超出
+# 97.1 MiB 的 fit 卷；这里立即失败，避免白跑几小时编译。
+grep -q '^# CONFIG_PACKAGE_luci-app-passwall_INCLUDE_V2ray_Plugin is not set$' .config || {
+  echo "::error::PassWall v2ray-plugin 关闭项被 defconfig 重置，体积控制失效"
+  grep -n "INCLUDE_V2ray_Plugin\|PACKAGE_v2ray-plugin" .config || true
+  exit 1
+}
+echo "体积控制：PassWall v2ray-plugin 已关闭（约省 4.64 MiB 压缩后）"
+
 # ---------------------------------------------------------------
 # 6.1) 自建 feed 没有在线 apk 仓库：注释掉 distfeeds.list 里的死链行
 #   include/feeds.mk 的 FeedSourcesAppendAPK 按 CONFIG_FEED_<feed> 生成

@@ -91,10 +91,33 @@ class SlimImageTest(unittest.TestCase):
                           "seed 缺少 %s" % p)
         self.assertIn("smartdns luci-app-smartdns", self.prepare)
 
+    def test_v2ray_plugin_disabled(self):
+        """第二阶段瘦身：PassWall 默认带出的 v2ray-plugin 必须被显式关闭并被守住。"""
+        # seed 用 OpenWrt 标准的 "is not set" 覆盖 aarch64 下的 default y
+        self.assertIn(
+            "# CONFIG_PACKAGE_luci-app-passwall_INCLUDE_V2ray_Plugin is not set",
+            self.seed,
+        )
+        # defconfig 后要有读回校验，且校验确实发生在 make defconfig 之后
+        self.assertIn("PassWall v2ray-plugin 关闭项被 defconfig 重置", self.prepare)
+        self.assertLess(
+            self.prepare.index("make defconfig"),
+            self.prepare.index("PassWall v2ray-plugin 关闭项被 defconfig 重置"),
+        )
+        # 不能把它列进「用户要求的包」校验清单
+        self.assertNotIn("v2ray-plugin", self._extra_required_line())
+        check_loop = self.prepare.split("严格校验：用户要求的包必须全部入选", 1)[1]
+        self.assertNotIn("v2ray-plugin", check_loop.split("done", 1)[0])
+        # Xray / SingBox / geoview 等仍保留，别把节点能力一起裁掉
+        for p in ("xray-core", "sing-box", "geoview"):
+            self.assertIn("CONFIG_PACKAGE_%s=y" % p, self.seed)
+
     def test_documentation_records_slim(self):
         readme = (REPO / "README.md").read_text()
         self.assertIn("体积控制", readme)
         self.assertIn("97.1 MiB", readme)
+        self.assertIn("v2ray-plugin", readme)
+        self.assertIn("4.64 MiB", readme)
 
 
 if __name__ == "__main__":

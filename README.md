@@ -58,6 +58,7 @@
 VNT / EasyTier / ZeroTier / WireGuard、Lucky、VirtualHere 等用户明确要求的组件**全部保留**。
 
 > **本次只更新仓库信息，未生成新固件**：提交带 `[skip ci]`。要出瘦身版固件需另行触发编译。
+> 后续 2026-12-27 14:50 补裁 `v2ray-plugin` 时，已按用户要求立即触发全量编译（见下节）。
 
 ### 同批附带（2026-12-27 14:20）：出厂无线默认值
 
@@ -75,6 +76,27 @@ CU 定制版出厂无线由首启脚本 **`/etc/uci-defaults/99-wifi`** 生成�
 > 两点注意：① 该密码会**明文出现在公开仓库的 `scripts/prepare.sh` 里**（原来八个 8 也是明文），
 > 刷过此固件的设备请自行评估暴露风险；② 客户端输入 `×` 时容易误输成 `x` / `*`，
 > 连不上时先核对输入法给出的确实是 U+00D7。
+
+### 补裁（2026-12-27 14:50）：PassWall 的 v2ray-plugin + 立即触发编译
+
+**结论**：离线精算显示瘦身 + 新无线后的 `.itb` 约 99~102 MiB，相对
+`nand_upgrade_fit` 重建 `fit` 卷时的 `101834752 B`（97.12 MiB）参考线仍超
+1.9~4.7 MiB；选一个「用户没点名要、又足够大」的默认附属组件补裁，
+给余量留保险，然后按用户要求立即重跑全量编译。
+
+- 选中 **`v2ray-plugin`**：16.21 MiB 未压缩 / **4.64 MiB 压缩后**，
+  由 `luci-app-passwall` 的 `INCLUDE_V2ray_Plugin`（`aarch64` 下 `default y`）
+  自动 `select` 出来，只是 Shadowsocks 的 v2ray 插件，不在用户组件清单里。
+- 关闭方式：`extra/seed-cu.config` 追加 `# CONFIG_PACKAGE_luci-app-passwall_INCLUDE_V2ray_Plugin is not set`；
+  `scripts/prepare.sh` 在 `make defconfig` 后校验读回值，被重置就直接失败；
+  `tests/test_slim_image.py` 增加 2 项断言守住；README 体积控制章节同步。
+- **不碰** `INCLUDE_Xray` / `INCLUDE_SingBox` / `geoview` / `haproxy`，
+  也不动用户明确要求的 EasyTier、sing-box、Lucky、xray-core、Tailscale 等。
+- 恢复方式：删掉 seed 里那行 `is not set` 即可（PassWall 的 default y 会重新带出）。
+
+本轮为**代码 + 立即触发编译**：提交带 `[skip ci]` 避免 push 自动编译，
+改由 `workflow_dispatch` 手动触发唯一一次全量编译，出厂同时带上瘦身版与
+SSID `Hg100` / 密码 `1%2-3+4×5` 的新无线默认值。
 
 ## 本次更新（2026-12-22 22:20）：补上 luci-app-tailscale 图形界面（仅代码）
 
@@ -319,15 +341,26 @@ logread | grep vhusbd-online          # 看到 download vhusbd success 即就绪
 
 ### 体积控制（2026-12-27 已启用）
 
-已生效的三项：`CONFIG_TARGET_SQUASHFS_BLOCK_SIZE=1024`、移除 OpenClash 整套与
-Mihomo 内核注入、移除 AdGuard Home 双包，由 `tests/test_slim_image.py` 守住。
+已生效的四项，由 `tests/test_slim_image.py` 守住：
+
+| 项 | 压缩后预计省下 |
+| --- | --- |
+| 移除 OpenClash 整套与 Mihomo 内核注入 | ~27 MiB |
+| 移除 AdGuard Home 双包 | 11.15 MiB |
+| `CONFIG_TARGET_SQUASHFS_BLOCK_SIZE=1024` | 3~8% |
+| 关闭 PassWall 的 `INCLUDE_V2ray_Plugin`（第二阶段） | **4.64 MiB** |
+
+第二阶段说明：`luci-app-passwall` 的 `INCLUDE_V2ray_Plugin` 在
+`aarch64` 下 `default y` 且 `select PACKAGE_v2ray-plugin`，并非用户要求的组件，
+只是 Shadowsocks 的 v2ray 插件；`INCLUDE_Xray` / `INCLUDE_SingBox` 保留，
+PassWall 的节点能力不受影响。`extra/seed-cu.config` 用 `# ... is not set`
+显式覆盖，`scripts/prepare.sh` 在 `make defconfig` 后校验读回值。
 
 若还需进一步瘦身，可在 `extra/seed-cu.config` 末尾追加以下显式关闭项，去掉
 PassWall 默认带出但不是必须的核心；改完重新 push 即会自动重编：
 
 ```
 # CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Haproxy is not set
-# CONFIG_PACKAGE_luci-app-passwall_INCLUDE_V2ray_Plugin is not set
 # CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Shadowsocks_Rust_Client is not set
 # CONFIG_PACKAGE_luci-app-passwall_INCLUDE_ShadowsocksR_Libev_Client is not set
 # CONFIG_EASYTIER_INCLUDE_WEBCONSOLE is not set
