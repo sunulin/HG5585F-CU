@@ -519,7 +519,7 @@ endg
 # ---------------------------------------------------------------
 group "注入机型定制 ($MODEL)"
 OVL="$SRC/files"
-mkdir -p "$OVL/etc/uci-defaults" "$OVL/etc/openclash/core" "$OVL/etc/config"
+mkdir -p "$OVL/etc/uci-defaults" "$OVL/etc/config"
 
 # ---------------------------------------------------------------
 # 3.0 静态配置文件化：原 uci-defaults 里的纯配置项（luci 主题语言 / 时区 /
@@ -1120,24 +1120,38 @@ chmod +x "$OVL/etc/uci-defaults/"*
 endg
 
 # ---------------------------------------------------------------
-# 4) OpenClash 内置核心：Mihomo aarch64 静态二进制
-#    luci-app-openclash 包本身不含内核，须放到 /etc/openclash/core/clash_meta
+# 4) OpenClash 内置核心：Mihomo aarch64 静态二进制 —— 2026-12-27 停用
+#    原逻辑：luci-app-openclash 包不含内核，须注入
+#    /etc/openclash/core/clash_meta（54.8 MiB 未压缩 / 约 19 MiB 压缩后）。
+#    加上 luci-app-openclash 本体 7.95 MiB，共约 27 MiB，是固件超出
+#    CU 机型 fit 卷 97.1 MiB 的主要来源之一。
+#    CU 定制版按「体积控制」整组移除 OpenClash（代理能力由 PassWall 覆盖），
+#    故这里不再下载/注入内核，也省掉一次编译期外网下载。
+#    恢复方式：置 INCLUDE_OPENCLASH=1 重跑，并同步加回
+#    extra/seed-cu.config 的 CONFIG_PACKAGE_luci-app-openclash=y 与末尾校验循环同名项。
 # ---------------------------------------------------------------
-group "内置 OpenClash 内核 (Mihomo ${MIHOMO_VERSION})"
-CORE_URL="https://github.com/MetaCubeX/mihomo/releases/download/${MIHOMO_VERSION}/mihomo-linux-arm64-${MIHOMO_VERSION}.gz"
-if ! curl -fL --retry 3 -o /tmp/mihomo.gz "$CORE_URL"; then
-  # 固定版本不可用时，自动从最新 release 里挑选 linux-arm64 的 .gz 资产
-  CORE_URL="$(curl -fsSL https://api.github.com/repos/MetaCubeX/mihomo/releases/latest \
-    | grep -oE 'https://[^\"]*mihomo-linux-arm64-[^\"]*\.gz' | head -1 || true)"
-  if [ -z "$CORE_URL" ]; then
-    echo "::error::无法定位 Mihomo arm64 内核"
-    exit 1
+group "OpenClash 内核注入（体积控制：默认停用）"
+if [ "${INCLUDE_OPENCLASH:-0}" = "1" ]; then
+  CORE_URL="https://github.com/MetaCubeX/mihomo/releases/download/${MIHOMO_VERSION}/mihomo-linux-arm64-${MIHOMO_VERSION}.gz"
+  if ! curl -fL --retry 3 -o /tmp/mihomo.gz "$CORE_URL"; then
+    # 固定版本不可用时，自动从最新 release 里挑选 linux-arm64 的 .gz 资产
+    CORE_URL="$(curl -fsSL https://api.github.com/repos/MetaCubeX/mihomo/releases/latest \
+      | grep -oE 'https://[^\"]*mihomo-linux-arm64-[^\"]*\.gz' | head -1 || true)"
+    if [ -z "$CORE_URL" ]; then
+      echo "::error::无法定位 Mihomo arm64 内核"
+      exit 1
+    fi
+    curl -fL --retry 3 -o /tmp/mihomo.gz "$CORE_URL"
   fi
-  curl -fL --retry 3 -o /tmp/mihomo.gz "$CORE_URL"
+  gunzip -f /tmp/mihomo.gz
+  mkdir -p "$OVL/etc/openclash/core"
+  install -m 0755 /tmp/mihomo "$OVL/etc/openclash/core/clash_meta"
+  file "$OVL/etc/openclash/core/clash_meta"
+else
+  echo "跳过 Mihomo 内核注入（INCLUDE_OPENCLASH 未开启，固件不含 OpenClash）"
+  [ ! -e "$OVL/etc/openclash/core/clash_meta" ] || {
+    echo "::error::仍存在 clash_meta，体积控制失效"; exit 1; }
 fi
-gunzip -f /tmp/mihomo.gz
-install -m 0755 /tmp/mihomo "$OVL/etc/openclash/core/clash_meta"
-file "$OVL/etc/openclash/core/clash_meta"
 endg
 
 # ---------------------------------------------------------------
@@ -1228,6 +1242,10 @@ grep -q 'bool "Use ccache"$' config/Config-devel.in || {
   echo 'CONFIG_TARGET_BOARD="airoha"'
   echo "CONFIG_TARGET_SUBTARGET=\"${SUBTARGET}\""
   echo "CONFIG_TARGET_ROOTFS_SQUASHFS=y"
+  # 体积控制：上游 config/Config-images.in 默认 256 KiB（最大可选 1024）。
+  # 更大的 xz 压缩块对 Go 静态二进制为主的 rootfs 压缩比更好，
+  # 预计再省 3~8%，且不改变功能；运行时每块解压内存约 1 MiB，469 MB 内存无压力。
+  echo "CONFIG_TARGET_SQUASHFS_BLOCK_SIZE=1024"
   cat "$SEED"
   echo "CONFIG_TARGET_airoha_${SUBTARGET}_DEVICE_${PROFILE}=y"
 } > .config
@@ -1251,6 +1269,15 @@ CONFIG_PACKAGE_qfirehose=y
 QFIREHOSE
 fi
 make defconfig
+
+# 体积控制校验：defconfig 若把块大小重置回默认 256，瘦身效果会打折，
+# 这里直接失败，避免白跑几小时编译后才发现镜像仍超分区。
+grep -q '^CONFIG_TARGET_SQUASHFS_BLOCK_SIZE=1024$' .config || {
+  echo "::error::squashfs 块大小被 defconfig 重置（期望 1024），体积控制失效"
+  grep -n "SQUASHFS_BLOCK_SIZE" .config || true
+  exit 1
+}
+echo "体积控制：squashfs 块大小 1024 KiB 已生效"
 
 # ---------------------------------------------------------------
 # 6.1) 自建 feed 没有在线 apk 仓库：注释掉 distfeeds.list 里的死链行
@@ -1401,7 +1428,7 @@ if [ "$MODEL" != "hg5382a" ]; then
   REQUIRED_MODEL_PKGS="luci-app-qmodem-next qmodem sms-forwarder-next"
 fi
 for p in luci-app-onu luci-app-pon-status airoha-ponctl airoha-pond airoha-pon-debug \
-         luci-app-airoha-npu luci-app-openclash \
+         luci-app-airoha-npu \
          luci-app-cpufreq \
          zoneinfo-core zoneinfo-asia \
          luci-theme-argon luci-theme-myos-new luci-i18n-base-zh-cn \

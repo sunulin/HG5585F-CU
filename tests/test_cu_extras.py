@@ -4,6 +4,10 @@
   wireguard-tools / kmod-wireguard / luci-proto-wireguard
   mosdns / lucky / luci-app-lucky / adguardhome / luci-app-adguardhome
 守住：四处一致、Lucky feed 加入 DEAD_FEEDS、AdGuard Home 反向断言解除。
+
+2026-12-27 体积控制：adguardhome / luci-app-adguardhome 因与 smartdns/mosdns
+重复占 53 端口、且固件超出 CU 机型 fit 卷，从正向选中里移除（反向断言未恢复）。
+剩余 6 项继续由本文件守；移除项与 squashfs 块大小由 tests/test_slim_image.py 守。
 """
 import pathlib
 import unittest
@@ -12,7 +16,8 @@ REPO = pathlib.Path(__file__).resolve().parents[1]
 
 NEW_PKGS = (
     "wireguard-tools", "kmod-wireguard", "luci-proto-wireguard",
-    "mosdns", "lucky", "luci-app-lucky", "adguardhome", "luci-app-adguardhome",
+    "mosdns", "lucky", "luci-app-lucky",
+    # adguardhome / luci-app-adguardhome 于 2026-12-27 按体积控制移除
 )
 
 ALREADY_PKGS = (

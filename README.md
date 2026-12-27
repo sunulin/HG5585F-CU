@@ -21,6 +21,44 @@
 | WiFi EEPROM | 公版 `wifi/mt7916_eeprom.bin` 已编入 `/lib/firmware/mediatek/` |
 | 出厂主题 | **Vantage**（`luci-theme-vantage` 1.4.0，深色/浅色/自动；MYOS-NEW、Argon 保留可切） |
 
+## 本次更新（2026-12-27 13:40）：体积控制，把固件压回 fit 卷内（仅代码）
+
+**结论**：`12-22` / `12-23` 两版固件刷不进去的根因是**镜像超过分区**。设备 UBI 里
+`fit` 卷只有 **97.1 MiB**（802 LEB，且 `avail_eraseblocks=0`），而两版 FIT 的
+`data-size` 分别已达 119.3 / 127.2 MiB；官方 `nand_upgrade_prepare_ubi` 的自动
+删卷重建在该机型 ramfs 阶段没生效，于是每次都「重启回旧固件」。本轮通过**裁重复
+组件 + 提高压缩比**把体积压回容量内，不依赖那条不可靠的重建流程。
+
+**体积曲线**（`data-size` 才是判据，不是 `.itb` 总大小）：
+
+| 版本 | `.itb` | `data-size` | 97.1 MiB 卷 | 实测 |
+| --- | --- | --- | --- | --- |
+| 12-19 14:20 | 95.2 MiB | ~89.9 | ✅ | 刷成功过 |
+| 12-20 03:53 | 97.4 MiB | ~92.1 | ✅ | 设备现跑的旧版 |
+| 12-22 09:51 | 124.6 MiB | **119.3** | ❌ | 刷不进 |
+| 12-22 16:59 | 132.5 MiB | **127.2** | ❌ | 刷不进 |
+
+**改动（三处配置一致 + 压缩开关 + 测试）**：
+- 移除 **OpenClash 整套**：`luci-app-openclash`（7.95 MiB 压缩后）与
+  `prepare.sh` 注入的 Mihomo 内核 `/etc/openclash/core/clash_meta`（54.8 MiB 未压缩、
+  约 19 MiB 压缩后），合计约 **27 MiB**。该组件非本定制版要求，代理能力由 PassWall 覆盖；
+  注入逻辑保留但由 `INCLUDE_OPENCLASH=1` 显式开启，默认关闭并带一致性校验。
+- 移除 **AdGuard Home** 双包（11.15 MiB 压缩后）：与已保留的 `smartdns` / `mosdns`
+  同为占 53 端口的 DNS 组件，本来同一时间只能启用一个，属重复能力。
+  注意 **12-22 解除的「不集成」反向断言并未恢复**，只是取消正向选中。
+- `scripts/prepare.sh` 把 `CONFIG_TARGET_SQUASHFS_BLOCK_SIZE` 从上游默认 256 KiB
+  提到 **1024 KiB**（上游 `config/Config-images.in` 允许的最大值），并在
+  `make defconfig` 后校验读回值，防止被重置；预计再省 3~8%。
+- `EXTRA_REQUIRED_PKGS`、末尾通用关键包校验循环、`tests/test_cu_extras.py`
+  同步调整；新增 [`tests/test_slim_image.py`](tests/test_slim_image.py) 守住
+  「裁掉了什么」与「不能误删什么」。
+
+**预期**：`data-size` 由 127.2 MiB 降到约 **85~91 MiB**（裁约 36 MiB + 压缩增益），
+低于 97.1 MiB 卷并留有余量；`tailscale` + `luci-app-tailscale`、PassWall、
+VNT / EasyTier / ZeroTier / WireGuard、Lucky、VirtualHere 等用户明确要求的组件**全部保留**。
+
+> **本次只更新仓库信息，未生成新固件**：提交带 `[skip ci]`。要出瘦身版固件需另行触发编译。
+
 ## 本次更新（2026-12-22 22:20）：补上 luci-app-tailscale 图形界面（仅代码）
 
 **结论**：`luci-app-tailscale` 已接入，但**不是**往 `feeds.conf` 里写一条 `src-git`。
@@ -223,7 +261,7 @@ logread | grep vhusbd-online          # 看到 download vhusbd success 即就绪
 | WireGuard | `qwe-qaq/ponwrt` 主仓库自带 `wireguard-tools` 与内核 `kmod-wireguard`；`immortalwrt/luci` 的 `luci-proto-wireguard` | `wireguard-tools`、`kmod-wireguard`、`luci-proto-wireguard` |
 | mosdns | `immortalwrt/packages net/mosdns`（5.3.3，Go 编译，GPL-3.0），官方 luci feed 无对应界面，配置走 `/etc/mosdns/config.yaml` | `mosdns` |
 | Lucky | `gdy666/luci-app-lucky.git;main`（3.5.0，MIT，标准 OpenWrt feed），编译期从 `gdy666/lucky` releases 下架构二进制 | `lucky`、`luci-app-lucky` |
-| AdGuard Home | `immortalwrt/packages net/adguardhome`（1.0.2，Go 编译，GPL-3.0）+ `immortalwrt/luci`；2026-12-22 恢复集成 | `adguardhome`、`luci-app-adguardhome` |
+| ~~AdGuard Home~~ | 2026-12-22 恢复集成，**2026-12-27 体积控制移除**（与 smartdns/mosdns 重复占 53）；反向断言未恢复 | — |
 
 > VNT 服务端 `vnts` 是独立的 1.2.12 版本，本定制版**不编入**；客户端严格锁定 1.2.16。
 
@@ -253,13 +291,22 @@ logread | grep vhusbd-online          # 看到 download vhusbd success 即就绪
 
 ## 与正式版的差异
 
-正式版基线功能全部保留：M-OS R16c 版本标识、MYOS-NEW 与 Argon 主题包（可切换，出厂默认改为 Vantage）、OAF 家长控制、QModem、OpenClash + Mihomo 内核、SmartDNS / UPnP / SQM / udpxy、EIP93 硬件加密、BBR+fq、RPS/RFS/XPS、4 档 CPU 温控守护、`patch-supported-devices.py` 的 sysupgrade 元数据修复等。
+正式版基线功能除 **OpenClash + Mihomo 内核**（2026-12-27 体积控制移除）外全部保留：M-OS R16c 版本标识、MYOS-NEW 与 Argon 主题包（可切换，出厂默认改为 Vantage）、OAF 家长控制、QModem、SmartDNS / UPnP / SQM / udpxy、EIP93 硬件加密、BBR+fq、RPS/RFS/XPS、4 档 CPU 温控守护、`patch-supported-devices.py` 的 sysupgrade 元数据修复等。
 
-差异仅：新增上述十一组插件与 `kmod-tun`；PassWall 反向断言豁免；Vantage 设为出厂默认主题；LAN4 改为第二 WAN（双 WAN，见上）；编入 WiFi EEPROM 公版；正式版 5 机型工作流不再自动触发。固件体积会明显增大（xray-core / sing-box / easytier-core 等均为数 MB 级），刷机前请确认闪存余量并自备 TTL 恢复手段。
+差异仅：新增上述十一组插件与 `kmod-tun`（AdGuard Home 已于 2026-12-27 移除）；PassWall 反向断言豁免；Vantage 设为出厂默认主题；LAN4 改为第二 WAN（双 WAN，见上）；编入 WiFi EEPROM 公版；正式版 5 机型工作流不再自动触发。
 
-### 体积控制（可选）
+> **分区是硬约束，不是「闪存余量」问题**：该机的 `fit` UBI 卷固定 97.1 MiB，
+> 超过就必须走 `nand_upgrade_prepare_ubi` 自动删卷重建，而这条流程在此机型上
+> 多次静默失败。所以 2026-12-27 起固件体积按 ≤97.1 MiB 控制，详见顶部
+> 「本次更新（2026-12-27）」。刷机前仍建议自备 TTL 恢复手段。
 
-若镜像超出分区，可在 `extra/seed-cu.config` 末尾追加以下显式关闭项，去掉 PassWall 默认带出但不是必须的核心；改完重新 push 即会自动重编：
+### 体积控制（2026-12-27 已启用）
+
+已生效的三项：`CONFIG_TARGET_SQUASHFS_BLOCK_SIZE=1024`、移除 OpenClash 整套与
+Mihomo 内核注入、移除 AdGuard Home 双包，由 `tests/test_slim_image.py` 守住。
+
+若还需进一步瘦身，可在 `extra/seed-cu.config` 末尾追加以下显式关闭项，去掉
+PassWall 默认带出但不是必须的核心；改完重新 push 即会自动重编：
 
 ```
 # CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Haproxy is not set

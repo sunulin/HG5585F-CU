@@ -43,6 +43,12 @@
 > **Tailscale**（`immortalwrt/packages net/tailscale` 1.106.4 主包 + 第三方
 > `luci-app-tailscale` v1.2.6 的 LuCI 界面）与 **AdGuard Home**。相应反向断言已解除，
 > 改由 CU seed 与 `EXTRA_REQUIRED_PKGS` 正向校验。
+>
+> 2026-12-27 体积控制：**AdGuard Home** 再次从 CU seed 正向选中里移除（与
+> `smartdns` / `mosdns` 重复占 53 端口、且固件超出 97.1 MiB 的 `fit` 卷），
+> 同时移除上游自带的 **OpenClash + Mihomo 内核**并把 squashfs 压缩块提到
+> 1024 KiB。注意「不集成」反向断言**并未恢复**，只是取消正向选中；
+> Tailscale 与 `luci-app-tailscale` 保持集成。详见 [README.md](README.md) 顶部章节。
 
 构建脚本里有反向断言：上面这些包一旦被依赖残留带入 `CONFIG_PACKAGE_*=y`，构建直接失败，不会悄悄进固件。
 

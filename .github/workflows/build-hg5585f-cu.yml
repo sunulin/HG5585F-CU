@@ -39,7 +39,7 @@ jobs:
       # 打开 CU 定制分支：PassWall feeds + VNT 1.2.16 / EasyTier 源码包 + 专用 seed
       CU_CUSTOM: "1"
       # prepare.sh 末尾的「关键包校验」会逐项检查这些新增包
-      EXTRA_REQUIRED_PKGS: "luci-app-passwall luci-app-vnt vnt luci-app-easytier easytier zerotier kmod-tun ttyd luci-app-ttyd luci-theme-vantage luci-app-vantage luci-i18n-vantage-theme-zh-cn luci-i18n-vantage-zh-cn vhusbd-online wireguard-tools kmod-wireguard luci-proto-wireguard mosdns lucky luci-app-lucky adguardhome luci-app-adguardhome tailscale luci-app-tailscale xray-core sing-box chinadns-ng dns2socks microsocks tcping geoview dnsmasq-full"
+      EXTRA_REQUIRED_PKGS: "luci-app-passwall luci-app-vnt vnt luci-app-easytier easytier zerotier kmod-tun ttyd luci-app-ttyd luci-theme-vantage luci-app-vantage luci-i18n-vantage-theme-zh-cn luci-i18n-vantage-zh-cn vhusbd-online wireguard-tools kmod-wireguard luci-proto-wireguard mosdns lucky luci-app-lucky tailscale luci-app-tailscale xray-core sing-box chinadns-ng dns2socks microsocks tcping geoview dnsmasq-full"
     steps:
       - name: 检出本仓库（配置与脚本）
         uses: actions/checkout@v4
@@ -157,4 +157,4 @@ jobs:
           gh release create "$TAG" dist/* \
             --repo "$GITHUB_REPOSITORY" \
             --title "HG5585F-CU 定制版 $(date +%Y%m%d-%H%M)" \
-            --notes "HG5585F-CU（AN7581 + MT7916D WiFi）：在原 R16c 基线之上恢复 PassWall（Openwrt-Passwall 官方 feeds，含 xray-core / sing-box 等核心），新增 VNT 1.2.16（lmq8267/luci-app-vnt tag 1.2.16，已修正官方 v1.2.16 二进制下载路径）与 EasyTier（官方 luci-app-easytier），并编入 kmod-tun。其余调优、OAF、MYOS-NEW 主题、QModem、OpenClash 等与正式版一致。"
+            --notes "HG5585F-CU（AN7581 + MT7916D WiFi）：在原 R16c 基线之上恢复 PassWall（Openwrt-Passwall 官方 feeds，含 xray-core / sing-box 等核心），新增 VNT 1.2.16（lmq8267/luci-app-vnt tag 1.2.16，已修正官方 v1.2.16 二进制下载路径）与 EasyTier（官方 luci-app-easytier），并编入 kmod-tun。其余调优、OAF、MYOS-NEW 主题、QModem 等与正式版一致；2026-12-27 起按体积控制移除 OpenClash + Mihomo 内核与 AdGuard Home，squashfs 压缩块 1024 KiB，使固件适配 97.1 MiB 的 fit 卷。"
