@@ -43,6 +43,30 @@ group(){ echo "::group::$*"; }
 endg(){ echo "::endgroup::"; }
 
 # ---------------------------------------------------------------
+# 0) 网络抖动防护
+# ---------------------------------------------------------------
+# 2026-12-27 run 52078167074：runner 到 github.com:443 连接超时 133 秒后
+# `fatal: Couldn't connect to server`，主源码 clone 直接终止在第一步，
+# 后续所有定制与 Rust 修复都没机会执行。GitHub Actions runner 偶发网络抖动，
+# 对主源码 clone 做 3 次重试；失败会留下半成品目录，必须先清掉再试。
+cu_git_clone_retry() {
+  local url="$1" dst="$2" i
+  for i in 1 2 3; do
+    echo "git clone 尝试 ${i}/3：${url}"
+    if git clone --depth 1 "$url" "$dst"; then
+      return 0
+    fi
+    rm -rf "$dst"
+    if [ "$i" -lt 3 ]; then
+      echo "::warning::clone 失败，10 秒后重试"
+      sleep 10
+    fi
+  done
+  echo "::error::git clone 连续 3 次失败：${url}"
+  return 1
+}
+
+# ---------------------------------------------------------------
 # 1) 主源码
 # ---------------------------------------------------------------
 # 2026-12-10：切到 qwe-qaq/ponwrt。该 fork 在 pbs05 基线上加入 AN7581 + MT7916
@@ -50,7 +74,7 @@ endg(){ echo "::endgroup::"; }
 # R09 继续沿用该 pbs05 派生源码，已包含烽火 HG5382A 的 profile、DTS 与升级支持。
 # HG5585F 板载 MT7916D，seed.config 需打开 WiFi 包才能真正启用加速。
 group "克隆 qwe-qaq/ponwrt（pbs05 派生，含 MT7916 WED/NPU 与 HG5382A）"
-git clone --depth 1 https://github.com/qwe-qaq/ponwrt.git "$SRC"
+cu_git_clone_retry https://github.com/qwe-qaq/ponwrt.git "$SRC"
 cd "$SRC"
 
 # R16 版本标识：镜像内 openwrt_release/banner/os-release 的版本从上游

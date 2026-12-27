@@ -21,6 +21,15 @@
 | WiFi EEPROM | 公版 `wifi/mt7916_eeprom.bin` 已编入 `/lib/firmware/mediatek/` |
 | 出厂主题 | **Vantage**（`luci-theme-vantage` 1.4.0，深色/浅色/自动；MYOS-NEW、Argon 保留可切） |
 
+## 本次更新（2026-12-27 16:15）：主源码 clone 加重试，抗 runner 网络抖动
+
+run **`52078167074`** 在 step 9 第一步就失败：runner 到 `github.com:443`
+连接超时 133 秒，`fatal: Couldn't connect to server`。这是 GitHub Actions
+runner 的偶发网络故障，**与仓库代码无关**——瘦身、新无线、v2ray-plugin 守卫、
+Rust 工具链修复都还没执行到。`scripts/prepare.sh` 的主源码 clone 改为
+`cu_git_clone_retry`（3 次重试、失败先清半成品目录、显式 `::error::` 退出），
+由 [`tests/test_clone_retry.py`](tests/test_clone_retry.py) 守住。
+
 ## 本次更新（2026-12-27 13:40）：体积控制，把固件压回 fit 卷内（仅代码）
 
 **结论**：`12-22` / `12-23` 两版固件刷不进去的根因是**镜像超过分区**。设备 UBI 里
