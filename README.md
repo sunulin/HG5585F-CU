@@ -21,6 +21,23 @@
 | WiFi EEPROM | 公版 `wifi/mt7916_eeprom.bin` 已编入 `/lib/firmware/mediatek/` |
 | 出厂主题 | **Vantage**（`luci-theme-vantage` 1.4.0，深色/浅色/自动；MYOS-NEW、Argon 保留可切） |
 
+## 本次更新（2026-12-27 17:20）：修复 onu feed 的 Rust 离线编译（仅代码）
+
+run **`52079838184`** 编译 58 分钟后失败，日志里**唯一**的致命错误是
+`package/feeds/onu/airoha-pon-daemons/compile Error 101`：
+`cargo install ... --offline --locked` 报 `error: no matching package named
+cmac` found，并明确提示 `retry without --offline`。该包 `Build/Prepare` 只复制
+`Cargo.toml` / `Cargo.lock` / `src`，没有 `vendor/` 与 `.cargo/config.toml`，
+而主树 `include/rust-package.mk` 仍强制离线。
+
+同轮 **Rust 工具链（rustc 1.99.1 / cargo）、`shadowsocks-rust`、`airoha-ponctl`
+全部编译成功**，说明前几轮修复已生效，只差这一个包。照 2.4c 的手法在
+`feeds/onu/airoha-pon-daemons/Makefile` 的 include 之后覆盖
+`CARGO_PKG_ARGS = --locked`（去掉 `--offline`、保留 `--locked`），不改全局机制、
+不影响离线模式本就能编的 `airoha-ponctl`。由
+[`tests/test_rust_offline_packages.py`](tests/test_rust_offline_packages.py) 与
+[`tests/test_passwall_rust_fallback.py`](tests/test_passwall_rust_fallback.py) 共同守住。
+
 ## 本次更新（2026-12-27 16:15）：主源码 clone 加重试，抗 runner 网络抖动
 
 run **`52078167074`** 在 step 9 第一步就失败：runner 到 `github.com:443`

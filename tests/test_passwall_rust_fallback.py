@@ -23,7 +23,7 @@ REPO = pathlib.Path(__file__).resolve().parents[1]
 class PasswallRustFallbackTest(unittest.TestCase):
     def setUp(self):
         self.prepare = (REPO / "scripts" / "prepare.sh").read_text()
-        self.seg = self.prepare.split("2.4c)")[1].split("2.5a)")[0]
+        self.seg = self.prepare.split("2.4c)")[1].split("2.5a)")[0].split("2.4d)")[0]
 
     def test_section_and_root_cause_documented(self):
         for kw in ("2.4c)", "c64fa3fe", "shadowsocks-rust",

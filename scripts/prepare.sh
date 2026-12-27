@@ -479,6 +479,55 @@ endg
 fi
 
 # ---------------------------------------------------------------
+# 2.4d) onu feed 的 Rust 包同样去掉 --offline（CU 定制专属，2026-12-27）
+#   run 52079838184 编译 58 分钟后唯一失败点：
+#     package/feeds/onu/airoha-pon-daemons/compile Error 101
+#     cargo install ... --offline --locked
+#     error: no matching package named `cmac` found
+#     note: offline mode (via `--offline`) ... retry without `--offline`
+#   该包 Build/Prepare 只 cp Cargo.toml/Cargo.lock/LICENSE/src，没有
+#   vendor/ 与 .cargo/config.toml；主树 include/rust-package.mk 第 43 行
+#   `CARGO_PKG_ARGS = $(if $(PKG_SKIP_DOWNLOAD),,--offline)` 仍强制离线。
+#   同轮 shadowsocks-rust（2.4c 已修成 --locked）、Rust 工具链、
+#   airoha-ponctl 都编过了，故只给这一个包同样覆盖，不动全局机制，
+#   也不影响 airoha-ponctl 等离线模式本就能编的包。
+# ---------------------------------------------------------------
+if [ "$CU_CUSTOM" = "1" ]; then
+group "修复 onu feed airoha-pon-daemons 的 Rust 离线编译"
+PON="$SRC/feeds/onu/airoha-pon-daemons/Makefile"
+[ -f "$PON" ] || { echo "::error::找不到 $PON"; exit 1; }
+[ -f "$SRC/include/rust-package.mk" ] || {
+  echo "::error::主源码树缺少 include/rust-package.mk"; exit 1; }
+python3 - "$PON" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p, encoding="utf-8").read()
+anchor = "include $(INCLUDE_DIR)/rust-package.mk"
+fix = "CARGO_PKG_ARGS = --locked"
+if fix in s:
+    print("已修复，跳过")
+    sys.exit(0)
+if anchor not in s:
+    print("feed 未使用 rust-package.mk，跳过（可能上游已修复）")
+    sys.exit(0)
+# 与 2.4c 同理：include 里 CARGO_PKG_ARGS 是递归展开 (=)，
+# 包 Makefile 在 include 之后重新赋值即可覆盖掉 --offline。
+s = s.replace(
+    anchor,
+    anchor + "\n# CU 定制：源码无 vendor/，去掉主树的 --offline\n" + fix,
+    1)
+open(p, "w", encoding="utf-8").write(s)
+print("已覆盖 CARGO_PKG_ARGS（去掉 --offline，保留 --locked）")
+PY
+grep -qxF 'CARGO_PKG_ARGS = --locked' "$PON" || {
+  echo "::error::airoha-pon-daemons 未覆盖 CARGO_PKG_ARGS"; exit 1; }
+grep -qF 'include $(INCLUDE_DIR)/rust-package.mk' "$PON" || {
+  echo "::error::airoha-pon-daemons 的 rust-package.mk include 丢失"; exit 1; }
+echo "airoha-pon-daemons 已改为在线拉 crates（幂等，仅此一包）"
+endg
+fi
+
+# ---------------------------------------------------------------
 # 2.5a) 主题策略（R12）：移植 MYOS-NEW 通用 UI 面板，作为默认主题；
 #       Argon 保留为回退（不删除 feed 包）。MYOS-NEW 的 99-myos-new
 #       uci-defaults 会在首启注册并选中 /luci-static/myos-new。

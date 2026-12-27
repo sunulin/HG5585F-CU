@@ -111,7 +111,9 @@ jobs:
         run: bash scripts/build.sh hg5585f-cu fiberhome_hg5585f-cu an7581
 
       - name: 保存 ccache
-        if: success()
+        # 编译失败时也保存：key 按 run_id 唯一，不会覆盖旧缓存，
+        # 但能让下一轮 restore-keys 命中本轮已编好的大量目标包，避免反复从头编。
+        if: always()
         uses: actions/cache/save@v4
         with:
           path: cache/ccache
