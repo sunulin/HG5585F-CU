@@ -126,6 +126,16 @@ feed 的 rust/host」），而 feed 已无此包 → cargo 从未被构建。
 的连带项，避免额外编译 LLVM BPF、bindgen、cbindgen、corrosion。
 由 `tests/test_rust_toolchain.py` 守住。
 
+**追加修正（run `52077037076`）**：第一次设这几个符号时把它们写进 `make defconfig`
+的种子，结果 `conf --defconfig=.config Config.in` 按 Kconfig 的 depends/default
+重新求值后把 `USE_RUST_*` 全清成隐藏 n（`.config` 里连 `is not set` 都不出现），
+`prepare.sh` 的读回校验在 6 分钟内直接失败。现改为：种子里同时写 choice 符号
+`CONFIG_RUST_TOOLCHAINOPTS` / `CONFIG_RUST_TOOLCHAIN_PREBUILT`，并在
+**defconfig 之后**统一「先删旧值、再强制追加」到 `.config`。因为
+`include/toplevel.mk` 是 `-include .config`，`tools/Makefile` 与
+`include/rust-values.mk` 读的是 make 变量，而 make 的 config-check 对
+out-of-sync 只警告、不改 `.config`，所以注入值在整轮构建中稳定保留。
+
 ## 本次更新（2026-12-22 22:20）：补上 luci-app-tailscale 图形界面（仅代码）
 
 **结论**：`luci-app-tailscale` 已接入，但**不是**往 `feeds.conf` 里写一条 `src-git`。

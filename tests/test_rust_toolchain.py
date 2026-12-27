@@ -42,14 +42,26 @@ class RustToolchainTest(unittest.TestCase):
                           "未关闭连带项 %s" % sym)
 
     def test_defconfig_validations_after_defconfig(self):
-        for msg in ("Rust 工具链开关被 defconfig 重置",
-                    "预编译 Rust 工具链开关被 defconfig 重置",
+        for msg in ("Rust 工具链开关注入失败",
+                    "预编译 Rust 工具链开关注入失败",
                     "BUILD_BINDGEN 未被关闭"):
             self.assertIn(msg, self.prepare)
             self.assertLess(self.prepare.index("make defconfig"),
                             self.prepare.index(msg),
                             "校验 %s 必须在 make defconfig 之后" % msg)
         self.assertIn("Rust 工具链：预编译 rustc/cargo 已启用", self.prepare)
+
+    def test_forced_injection_after_defconfig(self):
+        # Kconfig 会把这些由 depends/default 推导的符号清成隐藏 n，
+        # 所以 defconfig 之后必须「先删旧值、再强制追加」。
+        seg = self.prepare.split("make defconfig", 1)[1]
+        self.assertIn("cat >> .config <<'RUSTCFG'", seg)
+        self.assertIn("CONFIG_USE_RUST_TOOLCHAIN=y", seg)
+        self.assertIn("sed -i \"/^CONFIG_${sym}=/d", seg)
+        # choice 符号也写进种子，减少 config-check 的 out-of-sync 警告
+        for sym in ("CONFIG_RUST_TOOLCHAINOPTS=y",
+                    "CONFIG_RUST_TOOLCHAIN_PREBUILT=y"):
+            self.assertIn('echo "%s"' % sym, self.prepare)
 
     def test_no_experimental_or_kernel_rust(self):
         # 不靠开 EXPERIMENTAL 或内核 Rust 来间接启用，避免引入一堆默认项

@@ -1282,6 +1282,8 @@ grep -q 'bool "Use ccache"$' config/Config-devel.in || {
   # 构建目标架构 rust-std，cargo 落在 staging_dir/host/bin/cargo。
   # 同时关掉几个 depends on USE_RUST_TOOLCHAIN 且 default y 的连带项，
   # 否则会额外编 LLVM BPF / bindgen / cbindgen / corrosion，白增数小时。
+  echo "CONFIG_RUST_TOOLCHAINOPTS=y"
+  echo "CONFIG_RUST_TOOLCHAIN_PREBUILT=y"
   echo "CONFIG_USE_RUST_PREBUILT=y"
   echo "CONFIG_USE_RUST_TOOLCHAIN=y"
   echo "# CONFIG_KERNEL_RUST is not set"
@@ -1333,21 +1335,36 @@ grep -q '^# CONFIG_PACKAGE_luci-app-passwall_INCLUDE_V2ray_Plugin is not set$' .
 }
 echo "体积控制：PassWall v2ray-plugin 已关闭（约省 4.64 MiB 压缩后）"
 
-# Rust 工具链校验：defconfig 若把 USE_RUST_TOOLCHAIN / USE_RUST_PREBUILT 重置，
-# tools/rust 不会构建，shadowsocks-rust 会再次因 cargo 缺失报 Error 127。
+# Rust 工具链：defconfig 会把 USE_RUST_* / RUST_TOOLCHAIN_* 这些由 Kconfig
+# depends/default 推导的符号重新求值（run 52077037076 实测：写进种子也会被
+# 清成隐藏 n，.config 里完全不出现）。但 include/toplevel.mk 是 -include .config，
+# tools/Makefile 与 include/rust-values.mk 读的是 make 变量 CONFIG_*，
+# 而 make 的 config-check 对 out-of-sync 只 WARNING 不改 .config。
+# 所以 defconfig 之后统一「先删旧值、再强制追加」，确保 tools/rust 一定构建。
+echo "defconfig 后 Rust 相关符号:"; grep -n "USE_RUST\|RUST_TOOLCHAIN\|BUILD_BINDGEN" .config || true
+for sym in RUST_TOOLCHAINOPTS RUST_TOOLCHAIN_PREBUILT USE_RUST_PREBUILT \
+           USE_RUST_TOOLCHAIN KERNEL_RUST BUILD_BINDGEN USE_CBINDGEN \
+           USE_CORROSION RUST_PREFER_DYNAMIC; do
+  sed -i "/^CONFIG_${sym}=/d; /^# CONFIG_${sym} is not set$/d" .config
+done
+cat >> .config <<'RUSTCFG'
+CONFIG_RUST_TOOLCHAINOPTS=y
+CONFIG_RUST_TOOLCHAIN_PREBUILT=y
+CONFIG_USE_RUST_PREBUILT=y
+CONFIG_USE_RUST_TOOLCHAIN=y
+# CONFIG_KERNEL_RUST is not set
+# CONFIG_BUILD_BINDGEN is not set
+# CONFIG_USE_CBINDGEN is not set
+# CONFIG_USE_CORROSION is not set
+# CONFIG_RUST_PREFER_DYNAMIC is not set
+RUSTCFG
+
 grep -q '^CONFIG_USE_RUST_TOOLCHAIN=y$' .config || {
-  echo "::error::Rust 工具链开关被 defconfig 重置，cargo 将缺失"
-  grep -n "USE_RUST\|RUST_TOOLCHAIN" .config || true
-  exit 1
-}
+  echo "::error::Rust 工具链开关注入失败，cargo 将缺失"; exit 1; }
 grep -q '^CONFIG_USE_RUST_PREBUILT=y$' .config || {
-  echo "::error::预编译 Rust 工具链开关被 defconfig 重置"
-  exit 1
-}
+  echo "::error::预编译 Rust 工具链开关注入失败"; exit 1; }
 grep -q '^# CONFIG_BUILD_BINDGEN is not set$' .config || {
-  echo "::error::BUILD_BINDGEN 未被关闭，会连带编译 LLVM BPF / bindgen"
-  exit 1
-}
+  echo "::error::BUILD_BINDGEN 未被关闭，会连带编译 LLVM BPF / bindgen"; exit 1; }
 echo "Rust 工具链：预编译 rustc/cargo 已启用（LLVM/bindgen 连带项已关闭）"
 
 # ---------------------------------------------------------------
