@@ -130,11 +130,11 @@ ERROR: package/feeds/passwall_packages/shadowsocks-rust failed to build.
 
 **根因**：`Openwrt-Passwall/openwrt-passwall-packages` 的 `c64fa3fe`（"Ensure compatibility with upstream Rust settings", 2026-12-21）把 `shadowsocks-rust` 从 immortalwrt 的 `feeds/packages/lang/rust/rust-package.mk`（cargo 在线拉 crates，`CARGO_HOME=dl/cargo`）切到本固件（OpenWrt main）自带的 `include/rust-package.mk` —— 后者强制 `--offline`，要求源码自带 `vendor/` + `.cargo/config.toml`（vendor tarball 由 `DownloadMethod/cargo-vendor-*` 现场生成）。但该包 Makefile 仍用上游 codeload 源码 tarball（不含 `vendor/`），离线模式下自然找不到 `aes` crate。对照 12-19 成功编译日志：那次命令无 `--offline`、`CARGO_HOME=dl/cargo`，正是旧机制。
 
-**修复**（`scripts/prepare.sh` 2.4c，仅 `CU_CUSTOM=1`）：
-- `feeds install -a` 之后只把 `feeds/passwall_packages/shadowsocks-rust/Makefile` 的 include 回退到 immortalwrt 旧 `rust-package.mk`，并在**顶层**补 `PKG_BUILD_DEPENDS+=rust/host`（`c64fa3fe` 把它缩进进了 `else` 分支，本固件上不生效）；与成功编译完全一致。
-- **不动 feed 版本**（sing-box 等更新照常保留）、不影响其他 Rust 包（airoha-pon-daemons / airoha-ponctl 仍走新版机制）、不引入闭源 vendor 二进制。
-- 幂等：feed 已回退或上游修复则跳过；带 5 项校验（旧 mk 存在 / include 回退 / 顶层依赖 / 无残留新版 include）。
-- `bash -n` 通过；新增 `tests/test_passwall_rust_fallback.py` 7 项断言；回归测试 62 项全过。
+**修复演进**（`scripts/prepare.sh` 2.4c，仅 `CU_CUSTOM=1`）：
+- **12-22 首版**：把该包 include 回退到 immortalwrt 旧 `rust-package.mk` 并顶层补 `PKG_BUILD_DEPENDS+=rust/host`（run `50978665736` 成功）。
+- **12-27 现行**：`immortalwrt/packages` 上游 `3a9f8b5d42`「rust: remove the Rust toolchain」/ `ea985e8066`「Merge Official Source」删除了整个 `lang/rust/` 目录（7 个文件），旧文件校验在 run `52068862360` 的 prepare 阶段直接失败。改为**不动 include 路径**，只在该包 Makefile 的 include 之后覆盖 `CARGO_PKG_ARGS = --locked`（去掉主树的 `--offline`，保留 `--locked`）——主树 mk 用 `=` 递归展开且只在 cargo recipe 中求值，故包内后赋值生效，让 cargo 在线拉 crates，与 12-19/12-22 成功版一致。
+- **不动 feed 版本**（sing-box 等更新照常保留）、不影响其他 Rust 包、不引入闭源 vendor 二进制；幂等（已修复或上游自修则跳过），带主树前置校验与 2 项落地校验。
+- `bash -n` 通过；`tests/test_passwall_rust_fallback.py` 8 项断言；回归测试 81 项全过。
 
 ## 本次更新（2026-12-22 07:50）：按清单盘点并补齐 4 组插件（仅代码，未生成新固件）
 
